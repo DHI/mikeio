@@ -101,6 +101,14 @@ def test_find_index_raises_for_point_outside_domain(
         triangle_2d_geom.find_index(50.0, -50.0)
 
 
+def test_find_index_gives_one_element_per_point_in_a_mesh_of_one_element(
+    triangle_2d_geom: GeometryFM2D,
+) -> None:
+    idx = triangle_2d_geom.find_index(coords=[(0.5, 0.1), (0.5, 0.5), (0.4, 0.6)])
+
+    assert idx.tolist() == [0, 0, 0]
+
+
 def test_repr_reports_node_count(triangle_2d_geom: GeometryFM2D) -> None:
     """The repr summarizes the geometry, including its node count."""
     assert "nodes: 3" in repr(triangle_2d_geom)
