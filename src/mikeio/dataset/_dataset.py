@@ -1665,7 +1665,10 @@ class Dataset:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time", "space" or "items", by default 0
+            axis number or "time", "space", "items" or "z", by default 0.
+            axis="z" gives the vertical maximum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             additional arguments passed to the function
 
@@ -1687,7 +1690,10 @@ class Dataset:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time", "space" or "items", by default 0
+            axis number or "time", "space", "items" or "z", by default 0.
+            axis="z" gives the vertical minimum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             additional arguments passed to the function
 
@@ -1709,7 +1715,11 @@ class Dataset:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time", "space" or "items", by default 0
+            axis number or "time", "space", "items" or "z", by default 0.
+            axis="z" gives the depth average: for a 3D dfsu the mean over
+            the layers of each column weighted by layer thickness (2D result,
+            layers without a value are skipped); for a dfs3, where all layers
+            have the same thickness, the mean along the z axis.
         **kwargs: Any
             additional arguments passed to the function
 
