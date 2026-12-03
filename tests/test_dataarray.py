@@ -127,7 +127,7 @@ def test_write_1d(da2: DataArray, tmp_path: Path) -> None:
 def test_dataset_with_asterisk(da2: DataArray) -> None:
     da2.name = "Foo * Bar"
 
-    ds1 = mikeio.Dataset([da2], validate=False)
+    ds1 = mikeio.Dataset([da2])
 
     assert ds1[0].name == "Foo * Bar"
 
@@ -516,6 +516,20 @@ def test_getitem_time_by_position_does_not_warn(da_grid2d: DataArray) -> None:
         da[np.array([0, 1])]
 
 
+def test_dataarray_flipud_deprecated() -> None:
+    da = mikeio.DataArray(
+        data=np.arange(6.0).reshape(2, 3),
+        geometry=mikeio.Grid2D(x0=0.0, dx=1.0, nx=3, ny=2, dy=1.0, y0=0.0),
+    )
+    original = da.to_numpy().copy()
+
+    with pytest.warns(FutureWarning, match="flipud"):
+        flipped = da.flipud()
+
+    assert flipped is da
+    np.testing.assert_array_equal(flipped.to_numpy(), original[::-1, :])
+
+
 def test_dataarray_grid2d_indexing_error(da_grid2d: DataArray) -> None:
     with pytest.raises(IndexError, match="Key has more dimensions"):
         da_grid2d[0, :, :, 4]
@@ -737,6 +751,21 @@ def test_plot_grid1d(da2: DataArray) -> None:
 
 def test_plot_grid2d_proj(da_grid2d_proj: DataArray) -> None:
     da_grid2d_proj.plot()
+
+
+def test_plot_grid_add_colorbar(da2: DataArray, da_grid2d_proj: DataArray) -> None:
+    plots = [
+        da2.plot.imshow,
+        da2.plot.pcolormesh,
+        da_grid2d_proj.plot.pcolormesh,
+        da_grid2d_proj.plot.contourf,
+    ]
+    for plot in plots:
+        ax = plot()
+        assert len(ax.figure.axes) == 2  # data axes + colorbar
+        ax = plot(add_colorbar=False)
+        assert len(ax.figure.axes) == 1
+    plt.close("all")
 
 
 def test_timestep(da1: DataArray) -> None:
@@ -1770,3 +1799,109 @@ def test_min_max_mean_z_raises_on_2d() -> None:
         da.max(axis="z")
     with pytest.raises(ValueError, match="layered 3D"):
         da.mean(axis="z")
+
+
+def test_aggregate_z_on_dfs3_uses_the_grid_axis() -> None:
+    da = mikeio.read("tests/testdata/Grid1.dfs3")[0]
+    assert da.dims == ("time", "z", "y", "x")
+
+    for name in ["mean", "max", "min", "nanmean", "std"]:
+        res = getattr(da, name)(axis="z")
+        assert res.dims == ("time", "y", "x")
+        assert isinstance(res.geometry, mikeio.Grid2D)
+
+    np.testing.assert_allclose(da.mean(axis="z").to_numpy(), da.to_numpy().mean(axis=1))
+
+
+def test_mean_z_does_not_depend_on_number_of_timesteps_read() -> None:
+    filename = "tests/testdata/oresund_sigma_z.dfsu"
+    all_steps = mikeio.read(filename)["Temperature"].mean(axis="z")
+    one_step = mikeio.read(filename, time=1)["Temperature"].mean(axis="z")
+
+    assert one_step.dims == ("element",)
+    np.testing.assert_allclose(
+        one_step.to_numpy(), all_steps.isel(time=1).to_numpy(), rtol=1e-6
+    )
+
+
+def test_mean_z_layer_without_thickness_carries_no_weight() -> None:
+    da = mikeio.read("tests/testdata/oresund_sigma_z.dfsu")["Temperature"]
+    expected = da.mean(axis="z").to_numpy()
+
+    zn = da.z.nodes.copy()
+    zn[:, 0] = np.nan
+    broken = mikeio.DataArray(
+        da.to_numpy(), time=da.time, item=da.item, geometry=da.geometry, zn=zn
+    )
+    res = broken.mean(axis="z").to_numpy()
+
+    assert not np.isnan(res).any()
+    untouched = np.isclose(res, expected, rtol=1e-6)
+    assert 0 < (~untouched).sum() < 0.01 * untouched.size
+
+
+def test_aggregate_z_nan_variants_name_and_unsupported_func() -> None:
+    da = mikeio.read("tests/testdata/sigma_z_2elem_5layers_nan.dfsu")[0]
+
+    np.testing.assert_array_equal(
+        da.nanmax(axis="z").to_numpy(), da.max(axis="z").to_numpy()
+    )
+    np.testing.assert_array_equal(
+        da.nanmin(axis="z").to_numpy(), da.min(axis="z").to_numpy()
+    )
+    np.testing.assert_array_equal(
+        da.nanmean(axis="z").to_numpy(), da.mean(axis="z").to_numpy()
+    )
+    np.testing.assert_array_equal(
+        da.aggregate(axis="z").to_numpy(), da.mean(axis="z").to_numpy()
+    )
+    assert da.max(axis="z", name="top").name == "top"
+
+    with pytest.raises(ValueError, match="supports mean, max and min, not std"):
+        da.std(axis="z")
+    with pytest.raises(TypeError, match="ddof"):
+        da.max(axis="z", ddof=1)
+
+
+@pytest.fixture
+def da_f32_grid1d() -> DataArray:
+    return mikeio.DataArray(
+        np.arange(12, dtype=np.float32).reshape(4, 3),
+        time=pd.date_range("2000-01-01", periods=4, freq="h"),
+        geometry=mikeio.Grid1D(nx=3, dx=1.0),
+    )
+
+
+def test_concat_keeps_float32(da_f32_grid1d: DataArray) -> None:
+    da = da_f32_grid1d
+    dac = mikeio.DataArray.concat([da.isel(time=[0, 1]), da.isel(time=[2, 3])])
+    assert dac.dtype == np.float32
+    ds = da.to_dataset()
+    dsc = mikeio.Dataset.concat([ds.isel(time=[0, 1]), ds.isel(time=[2, 3])])
+    assert dsc[0].dtype == np.float32
+
+
+def test_concat_float32_and_float64_gives_float64(da_f32_grid1d: DataArray) -> None:
+    da = da_f32_grid1d
+    da64 = da.isel(time=[2, 3]).astype(np.float64)
+    assert mikeio.DataArray.concat([da.isel(time=[0, 1]), da64]).dtype == np.float64
+
+
+def test_interp_time_keeps_float32(da_f32_grid1d: DataArray) -> None:
+    assert da_f32_grid1d.interp_time(dt=1800).dtype == np.float32
+    assert da_f32_grid1d.to_dataset().interp_time(dt=1800)[0].dtype == np.float32
+
+
+def test_interp_grid1d_keeps_float32(da_f32_grid1d: DataArray) -> None:
+    dai = da_f32_grid1d.interp(x=0.7)
+    assert dai.dtype == np.float32
+    np.testing.assert_allclose(dai.to_numpy(), [0.7, 3.7, 6.7, 9.7], rtol=1e-6)
+
+
+def test_interp_grid2d_keeps_float32() -> None:
+    da = mikeio.DataArray(
+        np.arange(24, dtype=np.float32).reshape(2, 3, 4),
+        time=pd.date_range("2000-01-01", periods=2, freq="h"),
+        geometry=mikeio.Grid2D(nx=4, ny=3, dx=1.0),
+    )
+    assert da.interp(x=1.5, y=0.5).dtype == np.float32

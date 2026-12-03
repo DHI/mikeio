@@ -54,6 +54,7 @@ from ..spatial import (
 )
 
 # We need this type to know if we should keep zn
+from ..spatial._FM_geometry import Area
 from ..spatial._FM_geometry_layered import GeometryFMLayered
 
 from ._z_accessor import NullZAccessor, ZAccessor
@@ -241,24 +242,19 @@ class DataArray:
                 raise ValueError("zn can only be provided for layered dfsu data")
         return zn
 
-    def _is_compatible(self, other: DataArray) -> bool:
-        """check if other DataArray has equivalent dimensions, time and geometry."""
+    def _is_compatible(self, other: DataArray) -> None:
+        """Check that other DataArray has equivalent dimensions, time and geometry."""
         problems = []
-        assert isinstance(other, DataArray)
         if self.shape != other.shape:
             problems.append("shape of data must be the same")
-        if self.n_timesteps != other.n_timesteps:
-            problems.append("Number of timesteps must be the same")
-        if self.start_time != other.start_time:
+        if self.time[0] != other.time[0]:
             problems.append("start_time must be the same")
-        if not isinstance(self.geometry, other.geometry.__class__):
+        if not isinstance(other.geometry, self.geometry.__class__):
             problems.append("The type of geometry must be the same")
-        if hasattr(self.geometry, "__eq__"):
-            if not (self.geometry == self.geometry):
+        elif type(self.geometry).__eq__ is not object.__eq__:
+            if self.geometry != other.geometry:
                 problems.append("The geometries must be the same")
         if self._zn is not None:
-            # it can be expensive to check equality of zn
-            # so we test only size, first and last element
             if (
                 other._zn is None
                 or self._zn.shape != other._zn.shape
@@ -266,14 +262,11 @@ class DataArray:
                 or self._zn.ravel()[-1] != other._zn.ravel()[-1]
             ):
                 problems.append("zn must be the same")
-
         if self.dims != other.dims:
-            problems.append("Dimension names (dims) must be the same")
+            problems.append("dims must be the same")
 
-        if len(problems) > 0:
+        if problems:
             raise ValueError(", ".join(problems))
-
-        return len(problems) == 0
 
     def _get_plotter_by_geometry(self) -> Any:
         # TODO: this is explicit, but with consistent naming, we could create this mapping automatically
@@ -476,7 +469,11 @@ class DataArray:
         return da
 
     def dropna(self) -> DataArray:
-        """Remove time steps where values are NaN."""
+        """Remove time steps where the entire field is NaN.
+
+        A time step is dropped only when *all* values are NaN; scattered
+        NaNs (e.g. land or dry cells) are kept.
+        """
         if not self._has_time_axis:
             raise ValueError("Not available if no time axis!")
 
@@ -487,11 +484,29 @@ class DataArray:
         idx = list(np.where(~np.isnan(x).all(axis=axes))[0])
         return self.isel(time=idx)  # type: ignore
 
-    def flipud(self) -> DataArray:
-        """Flip upside down (on first non-time axis)."""
+    def _flipud(self) -> DataArray:
+        """Flip values on the first non-time axis, without warning."""
         first_non_t_axis = 1 if self._has_time_axis else 0
         self.values = np.flip(self.values, axis=first_non_t_axis)
         return self
+
+    def flipud(self) -> DataArray:
+        """Flip upside down (on first non-time axis).
+
+        Deprecated since v3.6: flipud() will be removed in v4.0. It mirrors
+        values without moving coordinates; for flexible mesh data use
+        isel(element=...), and for a data-only mirror on a structured grid
+        assign np.flip(...) to values explicitly.
+        """
+        warnings.warn(
+            "flipud() is deprecated and will be removed in v4.0. It mirrors "
+            "values without moving coordinates; use isel(element=...) for "
+            "flexible mesh data, or assign np.flip(...) to values for a "
+            "data-only mirror.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self._flipud()
 
     def describe(self, percentiles=None, include=None, exclude=None) -> pd.DataFrame:  # type: ignore
         """Generate descriptive statistics by wrapping [](`pandas.DataFrame.describe`).
@@ -800,7 +815,7 @@ class DataArray:
         y: float | slice | None = None,
         z: float | slice | None = None,
         coords: np.ndarray | None = None,
-        area: tuple[float, float, float, float] | None = None,
+        area: Area | None = None,
         layers: int | str | Sequence[int | str] | None = None,
     ) -> DataArray:
         """Return a new DataArray whose data is given by
@@ -833,9 +848,12 @@ class DataArray:
             the argument coords can be used instead.
             (x,y)- or (x,y,z)-coordinates of point to be selected,
             by default None
-        area : (float, float, float, float), optional
-            Bounding box of coordinates (left lower and right upper)
-            to be selected, by default None
+        area : bbox, polygon or shapely geometry, optional
+            Area to be selected: a bounding box (left, lower, right, upper),
+            a list of (x, y) polygon vertices, or (flexible mesh only) a
+            Polygon or MultiPolygon with `__geo_interface__`, e.g. from shapely
+            or geopandas, holes excluded. Elements are selected when their centre is inside the area or on its boundary.
+            By default None
         layers : int or str or list, optional
             layer(s) to be selected: "top", "bottom" or layer number
             from bottom 0,1,2,... or from the top -1,-2,... or as
@@ -1030,7 +1048,7 @@ class DataArray:
                         raise ValueError("both x and y must be specified")
 
                     xr_da = self.to_xarray()
-                    dai = xr_da.interp(x=x, y=y).values
+                    dai = xr_da.interp(x=x, y=y).values.astype(self.dtype, copy=False)
                     geometry = GeometryPoint2D(x=x, y=y, projection=g.projection)
 
                 case Grid1D():
@@ -1169,7 +1187,7 @@ class DataArray:
             kind=method,
             bounds_error=not extrapolate,
             fill_value=fill_value,
-        )(t_out)
+        )(t_out).astype(self.dtype, copy=False)
 
         zn = (
             None
@@ -1181,7 +1199,7 @@ class DataArray:
                 kind=method,
                 bounds_error=not extrapolate,
                 fill_value=fill_value,
-            )(t_out)
+            )(t_out).astype(self._zn.dtype, copy=False)
         )
 
         return DataArray(
@@ -1348,8 +1366,9 @@ class DataArray:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, the vertical maximum
-            across layers is computed, collapsing the result to 2D.
+            axis="z" gives the vertical maximum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1363,12 +1382,6 @@ class DataArray:
             nanmax : Max values with NaN values removed
 
         """
-        if axis == "z":
-            if kwargs:
-                raise TypeError(
-                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
-                )
-            return self._extremum_z(np.fmax)
         return self.aggregate(axis=axis, func=np.max, **kwargs)
 
     def min(self, axis: int | str = 0, **kwargs: Any) -> DataArray:
@@ -1378,8 +1391,9 @@ class DataArray:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, the vertical minimum
-            across layers is computed, collapsing the result to 2D.
+            axis="z" gives the vertical minimum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1393,16 +1407,13 @@ class DataArray:
             nanmin : Min values with NaN values removed
 
         """
-        if axis == "z":
-            if kwargs:
-                raise TypeError(
-                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
-                )
-            return self._extremum_z(np.fmin)
         return self.aggregate(axis=axis, func=np.min, **kwargs)
 
     def mean(self, axis: int | str | None = 0, **kwargs: Any) -> DataArray:
-        """Unweighted mean value along an axis.
+        """Mean value along an axis.
+
+        The mean is unweighted, except ``mean(axis="z")`` on a 3D dfsu,
+        which weights each layer by its thickness.
 
         Note: on unstructured meshes with variable element sizes,
         ``mean(axis="space")`` treats all elements equally regardless
@@ -1413,8 +1424,10 @@ class DataArray:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, a thickness-weighted
-            vertical average is computed, collapsing the result to 2D.
+            axis="z" gives the depth average: for a 3D dfsu the mean over
+            the layers of each column weighted by layer thickness (2D result,
+            layers without a value are skipped); for a dfs3, where all layers
+            have the same thickness, the mean along the z axis.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1429,35 +1442,63 @@ class DataArray:
             average : Weighted average along an axis
 
         """
-        if axis == "z":
-            if kwargs:
-                raise TypeError(
-                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
-                )
-            return self._mean_z()
         return self.aggregate(axis=axis, func=np.mean, **kwargs)
+
+    def _aggregate_layers(self, func: Callable[..., Any], **kwargs: Any) -> DataArray:
+        """Aggregate over the layers of a 3D dfsu, giving one value per column.
+
+        This is axis="z" where z is not an array axis: the layers of a dfsu
+        are folded into the element axis, so the columns are reduced one by one.
+        """
+        name = kwargs.pop("name", None)
+        if kwargs:
+            raise TypeError(
+                f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
+            )
+        if func in (np.mean, np.nanmean):
+            da = self._mean_z()
+        elif func in (np.max, np.nanmax):
+            da = self._extremum_z(np.fmax)
+        elif func in (np.min, np.nanmin):
+            da = self._extremum_z(np.fmin)
+        else:
+            self._layered_3d_geometry()
+            raise ValueError(
+                "axis='z' on a 3D dfsu supports mean, max and min, "
+                f"not {getattr(func, '__name__', func)}"
+            )
+        if name is not None:
+            da.item.name = name
+        return da
+
+    def _layered_3d_geometry(self) -> GeometryFM3D:
+        if not isinstance(self.geometry, GeometryFM3D):
+            raise ValueError(
+                "axis='z' requires a layered 3D geometry (GeometryFM3D) or a Grid3D, "
+                f"not {type(self.geometry).__name__}"
+            )
+        return self.geometry
 
     def _mean_z(self) -> DataArray:
         """Thickness-weighted vertical mean, collapsing to 2D geometry."""
-        if not isinstance(self.geometry, GeometryFM3D):
-            raise ValueError(
-                "axis='z' is only supported for layered 3D geometries (GeometryFM3D)"
-            )
-
-        geom3d = self.geometry
+        geom3d = self._layered_3d_geometry()
         geom2d = geom3d.to_2d_geometry()
         col_starts = geom3d.bottom_elements
 
         data = self.to_numpy()
 
         zn = self._zn
-        if self._has_time_axis and zn is not None and zn.ndim == 2:
-            dz = self._compute_dynamic_dz(zn, geom3d, data.dtype)
-        else:
+        if zn is None:
             dz = geom3d._layering.dz
+        else:
+            # zn is (n_nodes,) when a single timestep is held
+            dz = self._compute_dynamic_dz(np.atleast_2d(zn), geom3d, data.dtype)
+            if zn.ndim == 1:
+                dz = dz[0]
 
-        # elements of a column are contiguous, so reduceat sums each column
-        valid = ~np.isnan(data)
+        # elements of a column are contiguous, so reduceat sums each column;
+        # a layer without a value or without a thickness carries no weight
+        valid = ~np.isnan(data) & np.isfinite(dz)
         weights = np.where(valid, dz, 0.0)
         weighted_sum = np.add.reduceat(
             np.where(valid, data, 0.0) * weights, col_starts, axis=-1
@@ -1525,12 +1566,7 @@ class DataArray:
             np.fmin (NaN-ignoring min) or np.fmax (NaN-ignoring max)
 
         """
-        if not isinstance(self.geometry, GeometryFM3D):
-            raise ValueError(
-                "axis='z' is only supported for layered 3D geometries (GeometryFM3D)"
-            )
-
-        geom3d = self.geometry
+        geom3d = self._layered_3d_geometry()
         geom2d = geom3d.to_2d_geometry()
 
         data = self.to_numpy()
@@ -1740,7 +1776,7 @@ class DataArray:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time" or "space", by default 0
+            axis number or "time", "space" or "z", by default 0
         func: function, optional
             default np.nanmean
         **kwargs: Any
@@ -1757,6 +1793,9 @@ class DataArray:
             nanmax : Max values with NaN values removed
 
         """
+        if axis == "z" and "z" not in self.dims:
+            return self._aggregate_layers(func, **kwargs)
+
         parsed_axis = self._parse_axis(axis)
         time = self._time_by_agg_axis(self.time, parsed_axis)
 
@@ -1923,7 +1962,7 @@ class DataArray:
                 qd.name = newname
                 res.append(qd)
 
-            return Dataset(data=res, validate=False)
+            return Dataset(data=res)
 
     # ============= MATH operations ===========
 

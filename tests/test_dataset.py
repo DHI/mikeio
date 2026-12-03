@@ -682,18 +682,23 @@ def test_modify_selected_variable() -> None:
     assert ds.Foo.to_numpy()[0, 0] == 1.0  # type: ignore
 
 
-def test_flipud() -> None:
+def test_flipud_deprecated() -> None:
     nt = 2
     d = np.arange(nt * 100 * 30).reshape((nt, 100, 30)).astype(float)
     time = pd.date_range("2000-1-2", freq="h", periods=nt)
-    items = [ItemInfo("Foo")]
-    ds = mikeio.Dataset.from_numpy([d], time, items)
+    items = [ItemInfo("Foo"), ItemInfo("Bar")]
+    ds = mikeio.Dataset.from_numpy([d, d], time, items)
 
     dsud = ds.copy()
-    dsud.flipud()
+    with pytest.warns(FutureWarning, match="flipud") as record:
+        dsud.flipud()
 
+    # one warning for the Dataset, not one per item
+    assert len(record) == 1
     assert dsud.shape == ds.shape
     assert dsud["Foo"].to_numpy()[0, 0, 0] == ds["Foo"].to_numpy()[0, -1, 0]
+    # the Dataset that was flipped is a copy; the original is unchanged
+    assert ds["Foo"].to_numpy()[0, 0, 0] == 0.0
 
 
 def test_aggregation_dataset_no_time() -> None:
@@ -868,6 +873,47 @@ def test_dropna() -> None:
     ds2 = ds.dropna()
 
     assert ds2.n_timesteps == 8
+
+
+def test_dropna_how_all() -> None:
+    nt = 10
+    d1 = np.zeros([nt, 100, 30])
+    d2 = np.zeros([nt, 100, 30])
+
+    d1[9:] = np.nan
+    d2[8:] = np.nan
+
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    items = [ItemInfo("Foo"), ItemInfo("Bar")]
+    ds = mikeio.Dataset.from_numpy(data=[d1, d2], time=time, items=items)
+
+    # default drops a step where *any* item is missing
+    assert ds.dropna().n_timesteps == 8
+
+    # "all" only drops steps where *every* item is missing
+    assert ds.dropna(how="all").n_timesteps == 9
+
+
+def test_dropna_scattered_nans_are_kept() -> None:
+    nt = 5
+    d1 = np.zeros([nt, 100, 30])
+    d1[:, 0, 0] = np.nan  # e.g. a land cell, missing in every time step
+
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    ds = mikeio.Dataset.from_numpy(data=[d1], time=time, items=[ItemInfo("Foo")])
+
+    assert ds.dropna().n_timesteps == nt
+    assert ds.dropna(how="all").n_timesteps == nt
+
+
+def test_dropna_invalid_how() -> None:
+    nt = 5
+    d1 = np.zeros([nt, 100, 30])
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    ds = mikeio.Dataset.from_numpy(data=[d1], time=time, items=[ItemInfo("Foo")])
+
+    with pytest.raises(ValueError, match="how"):
+        ds.dropna(how="foo")  # type: ignore[arg-type]
 
 
 def test_dfsu3d_dataset() -> None:
@@ -1864,6 +1910,51 @@ def test_custom_blocks_of_derived_dataset_are_copies(blocks_ds: Dataset) -> None
         # the dict is a new one too, so adding a block does not add it to the source
         derived.custom_blocks["Extra"] = np.array([1.0], dtype=np.float32)
         assert "Extra" not in blocks_ds.custom_blocks
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_validate_argument_is_deprecated(ds1: Dataset, validate: bool) -> None:
+    das = list(ds1)
+
+    with pytest.warns(FutureWarning, match="validate argument is deprecated"):
+        Dataset(das, validate=validate)
+
+
+def test_validate_false_still_validates() -> None:
+    da1 = mikeio.read("tests/testdata/HD2D.dfsu")[0]
+    da2 = mikeio.read("tests/testdata/oresundHD_run1.dfsu")[1]
+
+    with pytest.warns(FutureWarning, match="validate argument is deprecated"):
+        with pytest.raises(ValueError, match="shape"):
+            Dataset([da1, da2], validate=False)
+
+
+def test_from_numpy_validate_false_is_deprecated() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+
+    with pytest.warns(FutureWarning, match="validate argument is deprecated"):
+        Dataset.from_numpy(
+            data=[np.zeros((3, 7))], time=time, items=[ItemInfo("Foo")], validate=False
+        )
+
+
+def test_different_geometry_of_same_type_not_allowed() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+    da1 = mikeio.DataArray(
+        data=np.zeros((3, 7)),
+        time=time,
+        item=ItemInfo("Foo"),
+        geometry=mikeio.Grid1D(nx=7, dx=1.0),
+    )
+    da2 = mikeio.DataArray(
+        data=np.zeros((3, 7)),
+        time=time,
+        item=ItemInfo("Bar"),
+        geometry=mikeio.Grid1D(nx=7, dx=2.0),
+    )
+
+    with pytest.raises(ValueError, match="geometries must be the same"):
+        Dataset([da1, da2])
 
 
 def test_dataset_from_the_wrong_type_raises_type_error() -> None:

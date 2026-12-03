@@ -42,7 +42,7 @@ from ..spatial import (
 )
 
 
-from ..spatial._FM_geometry import _GeometryFM
+from ..spatial._FM_geometry import Area, _GeometryFM
 
 from ._data_plot import DatasetPlotter
 from ._z_accessor import NullZAccessor, ZAccessor
@@ -71,7 +71,8 @@ class Dataset:
     data:
         DataArray, list of DataArrays or dict of DataArrays
     validate:
-        Optional validation of consistency of data arrays.
+        Deprecated and ignored. Dataset always validates consistency.
+        Will be removed in a future version.
     title:
         Title of the dataset, by default "".
     custom_blocks:
@@ -107,13 +108,21 @@ class Dataset:
     def __init__(
         self,
         data: Mapping[str, DataArray] | Sequence[DataArray],
-        validate: bool = True,
+        validate: bool | None = None,
         title: str = "",
         custom_blocks: Mapping[str, Any] | None = None,
     ):
+        if validate is not None:
+            warnings.warn(
+                "The validate argument is deprecated and will be removed in a future version. "
+                "Dataset always validates consistency of its DataArrays.",
+                FutureWarning,
+                stacklevel=2,
+            )
+
         data_vars = self._dataarrays_as_mapping(data)
 
-        if validate:
+        if data_vars:
             first, *rest = data_vars.values()
             for da in rest:
                 first._is_compatible(da)
@@ -135,7 +144,7 @@ class Dataset:
         *,
         geometry: Any | None = None,
         zn: NDArray[np.floating] | None = None,
-        validate: bool = True,
+        validate: bool | None = None,
         title: str = "",
         custom_blocks: Mapping[str, Any] | None = None,
         dt: float = 1.0,
@@ -155,7 +164,8 @@ class Dataset:
         zn: NDArray[np.floating], optional
             Z-coordinates of the DataArrays, by default None
         validate: bool, optional
-            Validate the DataArrays, by default True
+            Deprecated and ignored. Dataset always validates consistency.
+            Will be removed in a future version.
         title: str, optional
             Title of the dataset, by default ""
         custom_blocks: Mapping[str, Any], optional
@@ -165,6 +175,14 @@ class Dataset:
             Dummy time step in seconds, by default 1.0
 
         """
+        if validate is not None:
+            warnings.warn(
+                "The validate argument is deprecated and will be removed in a future version. "
+                "Dataset always validates consistency of its DataArrays.",
+                FutureWarning,
+                stacklevel=2,
+            )
+
         item_infos = Dataset._parse_items(items, len(data))
 
         data_vars = {
@@ -174,9 +192,7 @@ class Dataset:
             for dd, it in zip(data, item_infos)
         }
 
-        return Dataset(
-            data_vars, validate=validate, title=title, custom_blocks=custom_blocks
-        )
+        return Dataset(data_vars, title=title, custom_blocks=custom_blocks)
 
     @property
     def values(self) -> None:
@@ -443,7 +459,6 @@ class Dataset:
 
         return Dataset(
             data=res,
-            validate=False,
             title=self.title,
             custom_blocks=self.custom_blocks,
         )
@@ -465,36 +480,94 @@ class Dataset:
 
         return Dataset(
             data=res,
-            validate=False,
             title=self.title,
             custom_blocks=self.custom_blocks,
         )
 
-    def dropna(self) -> Dataset:
-        """Remove time steps where all items are NaN."""
+    def dropna(self, *, how: Literal["any", "all"] = "any") -> Dataset:
+        """Remove time steps where an item's entire field is NaN.
+
+        An item counts as missing at a time step only when its whole
+        (non-time) field is NaN; scattered NaNs (e.g. land or dry cells) do
+        not count as missing. This differs from
+        [](`pandas.DataFrame.dropna`), where `how="any"` drops a row on a
+        single NaN.
+
+        Parameters
+        ----------
+        how: {"any", "all"}, optional
+            "any": drop a time step if *any* item is missing there (default),
+            "all": drop a time step only if *all* items are missing there.
+
+        Returns
+        -------
+        Dataset
+            Dataset with the offending time steps removed.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pandas as pd
+        import mikeio
+
+        foo = np.zeros((4, 2))
+        bar = np.zeros((4, 2))
+        foo[1] = np.nan  # only Foo is missing in the second time step
+        foo[2] = np.nan  # both are missing in the third time step
+        bar[2] = np.nan
+
+        ds = mikeio.Dataset.from_numpy(
+            data=[foo, bar],
+            time=pd.date_range("2000-1-1", freq="h", periods=4),
+            items=["Foo", "Bar"],
+        )
+        ds.dropna().time  # steps 1 and 2 dropped
+        ```
+        ```{python}
+        ds.dropna(how="all").time  # only step 2 dropped
+        ```
+
+        """
+        if how not in ("any", "all"):
+            raise ValueError(f"how must be 'any' or 'all', got {how!r}")
         if not self[0]._has_time_axis:  # type: ignore
             raise ValueError("Not available if no time axis!")
 
-        all_index: list[int] = []
+        missing = np.zeros((self.n_items, self.n_timesteps), dtype=bool)
         for i in range(self.n_items):
             x = self[i].to_numpy()
+            axes = tuple(range(1, x.ndim))  # all non-time axes
+            missing[i] = np.isnan(x).all(axis=axes)
 
-            # this seems overly complicated...
-            axes = tuple(range(1, x.ndim))
-            idx: Any = list(np.where(~np.isnan(x).all(axis=axes))[0])
-            if i == 0:
-                all_index = idx
-            else:
-                all_index = list(np.intersect1d(all_index, idx))
+        drop = missing.any(axis=0) if how == "any" else missing.all(axis=0)
+        keep = np.where(~drop)[0]
+        return self.isel(time=keep)
 
-        return self.isel(time=all_index)
-
-    def flipud(self) -> Dataset:
-        """Flip data upside down (on first non-time axis)."""
+    def _flipud(self) -> Dataset:
+        """Flip data on the first non-time axis, without warning."""
         self._data_vars = {
-            key: value.flipud() for (key, value) in self._data_vars.items()
+            key: value._flipud() for (key, value) in self._data_vars.items()
         }
         return self
+
+    def flipud(self) -> Dataset:
+        """Flip data upside down (on first non-time axis).
+
+        Deprecated since v3.6: flipud() will be removed in v4.0. It mirrors
+        values without moving coordinates; for flexible mesh data use
+        isel(element=...), and for a data-only mirror on a structured grid
+        assign np.flip(...) to values explicitly.
+        """
+        warnings.warn(
+            "flipud() is deprecated and will be removed in v4.0. It mirrors "
+            "values without moving coordinates; use isel(element=...) for "
+            "flexible mesh data, or assign np.flip(...) to values for a "
+            "data-only mirror.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self._flipud()
 
     def squeeze(self) -> Dataset:
         """Remove axes of length 1.
@@ -517,7 +590,6 @@ class Dataset:
 
         return Dataset(
             data=res,
-            validate=False,
             title=self.title,
             custom_blocks=self.custom_blocks,
         )
@@ -719,7 +791,6 @@ class Dataset:
                 }
                 return Dataset(
                     data=data_vars,
-                    validate=False,
                     title=self.title,
                     custom_blocks=self.custom_blocks,
                 )
@@ -731,7 +802,6 @@ class Dataset:
             data_vars = {v: self._data_vars[v] for v in key}
             return Dataset(
                 data=data_vars,
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
@@ -844,7 +914,6 @@ class Dataset:
         ]
         return Dataset(
             data=res,
-            validate=False,
             title=self.title,
             custom_blocks=self.custom_blocks,
         )
@@ -857,7 +926,7 @@ class Dataset:
         y: float | None = None,
         z: float | None = None,
         coords: np.ndarray | None = None,
-        area: tuple[float, float, float, float] | None = None,
+        area: Area | None = None,
         layers: int | str | Sequence[int | str] | None = None,
     ) -> Dataset:
         """Return a new Dataset whose data is given by
@@ -890,9 +959,12 @@ class Dataset:
             the argument coords can be used instead.
             (x,y)- or (x,y,z)-coordinates of point to be selected,
             by default None
-        area : (float, float, float, float), optional
-            Bounding box of coordinates (left lower and right upper)
-            to be selected, by default None
+        area : bbox, polygon or shapely geometry, optional
+            Area to be selected: a bounding box (left, lower, right, upper),
+            a list of (x, y) polygon vertices, or (flexible mesh only) a
+            Polygon or MultiPolygon with `__geo_interface__`, e.g. from shapely
+            or geopandas, holes excluded. Elements are selected when their centre is inside the area or on its boundary.
+            By default None
         layers : int or str or list, optional
             layer(s) to be selected: "top", "bottom" or layer number
             from bottom 0,1,2,... or from the top -1,-2,... or as
@@ -930,7 +1002,6 @@ class Dataset:
         ]
         return Dataset(
             data=res,
-            validate=False,
             title=self.title,
             custom_blocks=self.custom_blocks,
         )
@@ -1015,14 +1086,12 @@ class Dataset:
                 das = [da.interp(x=x, y=y) for da in self]
             ds = Dataset(
                 das,
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
         else:
             ds = Dataset(
                 [da for da in self],
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
@@ -1241,7 +1310,7 @@ class Dataset:
 
         interpolant = self.geometry.get_2d_interpolant(xy, **kwargs)
         das = [da.interp_like(geom, interpolant=interpolant) for da in self]
-        ds = Dataset(das, validate=False, custom_blocks=self.custom_blocks)
+        ds = Dataset(das, custom_blocks=self.custom_blocks)
 
         if time is not None:
             ds = ds.interp_time(time)
@@ -1348,7 +1417,14 @@ class Dataset:
 
         newtime = df12.index
         shape = ds.shape[start_dim:]
-        newdata = [np.full((len(newtime), *shape), np.nan) for _ in range(ds.n_items)]
+        newdata = [
+            np.full(
+                (len(newtime), *shape),
+                np.nan,
+                dtype=np.result_type(ds[j].dtype, other[j].dtype),
+            )
+            for j in range(ds.n_items)
+        ]
         idx1 = np.where(~df12["idx1"].isna())
         idx2 = np.where(~df12["idx2"].isna())
         for j in range(ds.n_items):
@@ -1439,7 +1515,6 @@ class Dataset:
 
             return Dataset(
                 [da],
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
@@ -1450,7 +1525,6 @@ class Dataset:
             }
             return Dataset(
                 data=res,
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
@@ -1551,7 +1625,6 @@ class Dataset:
                 )
                 return Dataset(
                     [da],
-                    validate=False,
                     title=self.title,
                     custom_blocks=self.custom_blocks,
                 )
@@ -1563,7 +1636,6 @@ class Dataset:
                     res.append(qd)
                 return Dataset(
                     data=res,
-                    validate=False,
                     title=self.title,
                     custom_blocks=self.custom_blocks,
                 )
@@ -1583,7 +1655,6 @@ class Dataset:
 
             return Dataset(
                 data=res,
-                validate=False,
                 title=self.title,
                 custom_blocks=self.custom_blocks,
             )
@@ -1595,8 +1666,9 @@ class Dataset:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space", "items" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, the vertical maximum
-            across layers is computed, collapsing the result to 2D.
+            axis="z" gives the vertical maximum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             additional arguments passed to the function
 
@@ -1610,16 +1682,6 @@ class Dataset:
             nanmax : Max values with NaN values removed
 
         """
-        if axis == "z":
-            res = {
-                name: da.max(axis="z", **kwargs) for name, da in self._data_vars.items()
-            }
-            return Dataset(
-                data=res,
-                validate=False,
-                title=self.title,
-                custom_blocks=self.custom_blocks,
-            )
         return self.aggregate(axis=axis, func=np.max, **kwargs)
 
     def min(self, axis: int | str = 0, **kwargs: Any) -> Dataset:
@@ -1629,8 +1691,9 @@ class Dataset:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space", "items" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, the vertical minimum
-            across layers is computed, collapsing the result to 2D.
+            axis="z" gives the vertical minimum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             additional arguments passed to the function
 
@@ -1644,16 +1707,6 @@ class Dataset:
             nanmin : Min values with NaN values removed
 
         """
-        if axis == "z":
-            res = {
-                name: da.min(axis="z", **kwargs) for name, da in self._data_vars.items()
-            }
-            return Dataset(
-                data=res,
-                validate=False,
-                title=self.title,
-                custom_blocks=self.custom_blocks,
-            )
         return self.aggregate(axis=axis, func=np.min, **kwargs)
 
     def mean(self, axis: int | str = 0, **kwargs: Any) -> Dataset:
@@ -1663,8 +1716,10 @@ class Dataset:
         ----------
         axis: (int, str, None), optional
             axis number or "time", "space", "items" or "z", by default 0.
-            When axis="z" on a layered 3D geometry, a thickness-weighted
-            vertical average is computed, collapsing the result to 2D.
+            axis="z" gives the depth average: for a 3D dfsu the mean over
+            the layers of each column weighted by layer thickness (2D result,
+            layers without a value are skipped); for a dfs3, where all layers
+            have the same thickness, the mean along the z axis.
         **kwargs: Any
             additional arguments passed to the function
 
@@ -1679,17 +1734,6 @@ class Dataset:
             average : Weighted average
 
         """
-        if axis == "z":
-            res = {
-                name: da.mean(axis="z", **kwargs)
-                for name, da in self._data_vars.items()
-            }
-            return Dataset(
-                data=res,
-                validate=False,
-                title=self.title,
-                custom_blocks=self.custom_blocks,
-            )
         return self.aggregate(axis=axis, func=np.mean, **kwargs)
 
     def std(self, axis: int | str = 0, **kwargs: Any) -> Dataset:

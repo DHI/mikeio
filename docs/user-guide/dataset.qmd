@@ -2,6 +2,7 @@
 title: Dataset
 aliases:
   - ../dataset.html
+  - data-structures.html
 ---
 
 The [Dataset](`mikeio.Dataset`) is the MIKE IO data structure 
@@ -13,6 +14,15 @@ The Dataset has the following primary properties:
 * **items** - a list of [](`mikeio.ItemInfo`) items for each dataarray
 * **time** - a [](`pandas.DatetimeIndex`) with the time instances of the data
 * **geometry** - a Geometry object with the spatial description of the data
+
+The geometry comes in different flavours matching the type of dfs file:
+[Grid1D](`mikeio.Grid1D`), [Grid2D](`mikeio.Grid2D`), [Grid3D](`mikeio.Grid3D`),
+[GeometryFM2D](`mikeio.spatial.GeometryFM2D`), [GeometryFM3D](`mikeio.spatial.GeometryFM3D`) and others.
+
+[](`mikeio.open`) returns an object with the metadata (=header) of a dfs file:
+[Dfs0](`mikeio.Dfs0`), [Dfs1](`mikeio.Dfs1`), [Dfs2](`mikeio.Dfs2`), [Dfs3](`mikeio.Dfs3`),
+[Dfsu2DH](`mikeio.dfsu.Dfsu2DH`), [Dfsu2DV](`mikeio.dfsu.Dfsu2DV`), [Dfsu3D](`mikeio.dfsu.Dfsu3D`)
+or [DfsuSpectral](`mikeio.dfsu.DfsuSpectral`). Call its `read()` method to get a Dataset.
 
 
 Use Dataset's string representation to get an overview of the Dataset
@@ -263,7 +273,7 @@ Other methods that also return a Dataset:
 
 * [`interp_like`](`mikeio.Dataset.interp_like`) - Spatio (temporal) interpolation (see [Dfsu interpolation notebook](../examples/dfsu/spatial_interpolation.qmd))
 * [`interp_time()`](`mikeio.Dataset.interp_time`) - Temporal interpolation (see [Time interpolation notebook](../examples/Time-interpolation.qmd))
-* [`dropna()`](`mikeio.Dataset.dropna`) - Remove time steps where all items are NaN
+* [`dropna()`](`mikeio.Dataset.dropna`) - Remove time steps where any item is missing its entire field (or, with `how="all"`, where every item is)
 * [`fillna()`](`mikeio.Dataset.fillna`) - Fill missing values with a constant value
 * [`squeeze()`](`mikeio.Dataset.squeeze`) - Remove axes of length 1. Deprecated, and removed in v4.0; use `isel()` to select the indices you want.
 
