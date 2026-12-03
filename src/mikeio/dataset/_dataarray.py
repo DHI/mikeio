@@ -1364,7 +1364,11 @@ class DataArray:
 
         """
         if axis == "z":
-            return self._extremum_z(func=np.fmax, **kwargs)
+            if kwargs:
+                raise TypeError(
+                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
+                )
+            return self._extremum_z(np.fmax)
         return self.aggregate(axis=axis, func=np.max, **kwargs)
 
     def min(self, axis: int | str = 0, **kwargs: Any) -> DataArray:
@@ -1390,7 +1394,11 @@ class DataArray:
 
         """
         if axis == "z":
-            return self._extremum_z(func=np.fmin, **kwargs)
+            if kwargs:
+                raise TypeError(
+                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
+                )
+            return self._extremum_z(np.fmin)
         return self.aggregate(axis=axis, func=np.min, **kwargs)
 
     def mean(self, axis: int | str | None = 0, **kwargs: Any) -> DataArray:
@@ -1422,10 +1430,14 @@ class DataArray:
 
         """
         if axis == "z":
-            return self._mean_z(**kwargs)
+            if kwargs:
+                raise TypeError(
+                    f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
+                )
+            return self._mean_z()
         return self.aggregate(axis=axis, func=np.mean, **kwargs)
 
-    def _mean_z(self, **kwargs: Any) -> DataArray:
+    def _mean_z(self) -> DataArray:
         """Thickness-weighted vertical mean, collapsing to 2D geometry."""
         if not isinstance(self.geometry, GeometryFM3D):
             raise ValueError(
@@ -1434,59 +1446,29 @@ class DataArray:
 
         geom3d = self.geometry
         geom2d = geom3d.to_2d_geometry()
-        e2_e3 = geom3d.e2_e3_table
-        n_cols = len(e2_e3)
+        col_starts = geom3d.bottom_elements
 
         data = self.to_numpy()
-        has_time = self._has_time_axis
-
-        if has_time:
-            result = np.full((data.shape[0], n_cols), np.nan, dtype=data.dtype)
-        else:
-            result = np.full(n_cols, np.nan, dtype=data.dtype)
 
         zn = self._zn
-        if has_time and zn is not None and zn.ndim == 2:
-            dz_all: np.ndarray = self._compute_dynamic_dz(zn, geom3d, data.dtype)
-            use_dynamic_dz = True
+        if self._has_time_axis and zn is not None and zn.ndim == 2:
+            dz = self._compute_dynamic_dz(zn, geom3d, data.dtype)
         else:
-            dz_all = geom3d._layering.dz
-            use_dynamic_dz = False
+            dz = geom3d._layering.dz
 
+        # elements of a column are contiguous, so reduceat sums each column
+        valid = ~np.isnan(data)
+        weights = np.where(valid, dz, 0.0)
+        weighted_sum = np.add.reduceat(
+            np.where(valid, data, 0.0) * weights, col_starts, axis=-1
+        )
+        total_dz = np.add.reduceat(weights, col_starts, axis=-1)
         with np.errstate(invalid="ignore", divide="ignore"):
-            for col_idx in range(n_cols):
-                col_elements = np.asarray(e2_e3[col_idx], dtype=int)
-                if len(col_elements) == 0:
-                    continue
-
-                if has_time:
-                    col_data = data[:, col_elements]
-                    dz = (
-                        dz_all[:, col_elements]
-                        if use_dynamic_dz
-                        else dz_all[col_elements]
-                    )
-                    valid = ~np.isnan(col_data)
-                    dz_masked = np.where(valid, dz, 0.0)
-                    weighted_sum = np.nansum(col_data * dz_masked, axis=1)
-                    total_dz = np.sum(dz_masked, axis=1)
-                    result[:, col_idx] = np.where(
-                        total_dz > 0, weighted_sum / total_dz, np.nan
-                    )
-                else:
-                    col_data = data[col_elements]
-                    dz = dz_all[col_elements]
-                    valid = ~np.isnan(col_data)
-                    dz_masked = np.where(valid, dz, 0.0)
-                    weighted_sum = np.nansum(col_data * dz_masked)
-                    total_dz = np.sum(dz_masked)
-                    result[col_idx] = (
-                        weighted_sum / total_dz if total_dz > 0 else np.nan
-                    )
+            result = np.where(total_dz > 0, weighted_sum / total_dz, np.nan).astype(
+                data.dtype, copy=False
+            )
 
         item = deepcopy(self.item)
-        if "name" in kwargs:
-            item.name = kwargs["name"]
 
         return DataArray(
             data=result,
@@ -1534,15 +1516,13 @@ class DataArray:
 
         return dz_all
 
-    def _extremum_z(self, func: np.ufunc, **kwargs: Any) -> DataArray:
+    def _extremum_z(self, func: np.ufunc) -> DataArray:
         """Vertical min or max, collapsing to 2D geometry.
 
         Parameters
         ----------
         func : np.ufunc
             np.fmin (NaN-ignoring min) or np.fmax (NaN-ignoring max)
-        **kwargs: Any
-            Only used to pass name for the resulting item, e.g. name="vertical max"
 
         """
         if not isinstance(self.geometry, GeometryFM3D):
@@ -1563,8 +1543,6 @@ class DataArray:
             result = func.reduceat(data, col_starts)
 
         item = deepcopy(self.item)
-        if "name" in kwargs:
-            item.name = kwargs["name"]
 
         return DataArray(
             data=result,
