@@ -484,31 +484,90 @@ class Dataset:
             custom_blocks=self.custom_blocks,
         )
 
-    def dropna(self) -> Dataset:
-        """Remove time steps where all items are NaN."""
+    def dropna(self, *, how: Literal["any", "all"] = "any") -> Dataset:
+        """Remove time steps where an item's entire field is NaN.
+
+        An item counts as missing at a time step only when its whole
+        (non-time) field is NaN; scattered NaNs (e.g. land or dry cells) do
+        not count as missing. This differs from
+        [](`pandas.DataFrame.dropna`), where `how="any"` drops a row on a
+        single NaN.
+
+        Parameters
+        ----------
+        how: {"any", "all"}, optional
+            "any": drop a time step if *any* item is missing there (default),
+            "all": drop a time step only if *all* items are missing there.
+
+        Returns
+        -------
+        Dataset
+            Dataset with the offending time steps removed.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pandas as pd
+        import mikeio
+
+        foo = np.zeros((4, 2))
+        bar = np.zeros((4, 2))
+        foo[1] = np.nan  # only Foo is missing in the second time step
+        foo[2] = np.nan  # both are missing in the third time step
+        bar[2] = np.nan
+
+        ds = mikeio.Dataset.from_numpy(
+            data=[foo, bar],
+            time=pd.date_range("2000-1-1", freq="h", periods=4),
+            items=["Foo", "Bar"],
+        )
+        ds.dropna().time  # steps 1 and 2 dropped
+        ```
+        ```{python}
+        ds.dropna(how="all").time  # only step 2 dropped
+        ```
+
+        """
+        if how not in ("any", "all"):
+            raise ValueError(f"how must be 'any' or 'all', got {how!r}")
         if not self[0]._has_time_axis:  # type: ignore
             raise ValueError("Not available if no time axis!")
 
-        all_index: list[int] = []
+        missing = np.zeros((self.n_items, self.n_timesteps), dtype=bool)
         for i in range(self.n_items):
             x = self[i].to_numpy()
+            axes = tuple(range(1, x.ndim))  # all non-time axes
+            missing[i] = np.isnan(x).all(axis=axes)
 
-            # this seems overly complicated...
-            axes = tuple(range(1, x.ndim))
-            idx: Any = list(np.where(~np.isnan(x).all(axis=axes))[0])
-            if i == 0:
-                all_index = idx
-            else:
-                all_index = list(np.intersect1d(all_index, idx))
+        drop = missing.any(axis=0) if how == "any" else missing.all(axis=0)
+        keep = np.where(~drop)[0]
+        return self.isel(time=keep)
 
-        return self.isel(time=all_index)
-
-    def flipud(self) -> Dataset:
-        """Flip data upside down (on first non-time axis)."""
+    def _flipud(self) -> Dataset:
+        """Flip data on the first non-time axis, without warning."""
         self._data_vars = {
-            key: value.flipud() for (key, value) in self._data_vars.items()
+            key: value._flipud() for (key, value) in self._data_vars.items()
         }
         return self
+
+    def flipud(self) -> Dataset:
+        """Flip data upside down (on first non-time axis).
+
+        Deprecated since v3.6: flipud() will be removed in v4.0. It mirrors
+        values without moving coordinates; for flexible mesh data use
+        isel(element=...), and for a data-only mirror on a structured grid
+        assign np.flip(...) to values explicitly.
+        """
+        warnings.warn(
+            "flipud() is deprecated and will be removed in v4.0. It mirrors "
+            "values without moving coordinates; use isel(element=...) for "
+            "flexible mesh data, or assign np.flip(...) to values for a "
+            "data-only mirror.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self._flipud()
 
     def squeeze(self) -> Dataset:
         """Remove axes of length 1.
@@ -1358,7 +1417,14 @@ class Dataset:
 
         newtime = df12.index
         shape = ds.shape[start_dim:]
-        newdata = [np.full((len(newtime), *shape), np.nan) for _ in range(ds.n_items)]
+        newdata = [
+            np.full(
+                (len(newtime), *shape),
+                np.nan,
+                dtype=np.result_type(ds[j].dtype, other[j].dtype),
+            )
+            for j in range(ds.n_items)
+        ]
         idx1 = np.where(~df12["idx1"].isna())
         idx2 = np.where(~df12["idx2"].isna())
         for j in range(ds.n_items):
@@ -1683,7 +1749,10 @@ class Dataset:
         return self.aggregate(axis=axis, func=np.std, **kwargs)
 
     def ptp(self, axis: int | str = 0, **kwargs: Any) -> Dataset:
-        """Range (max - min) a.k.a Peak to Peak along an axis
+        """Range (max - min) a.k.a Peak to Peak along an axis.
+
+        Deprecated since v3.6: ptp() will be removed in v4.0. Use
+        .max() - .min() instead.
         Parameters.
         ----------
         axis: (int, str, None), optional
@@ -1695,6 +1764,12 @@ class Dataset:
             dataset with peak to peak values
 
         """
+        warnings.warn(
+            "ptp() is deprecated and will be removed in v4.0. "
+            "Use .max() - .min() instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
         return self.aggregate(axis=axis, func=np.ptp, **kwargs)
 
     def average(self, *, weights, axis=0, **kwargs) -> Dataset:  # type: ignore

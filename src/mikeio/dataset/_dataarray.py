@@ -469,7 +469,11 @@ class DataArray:
         return da
 
     def dropna(self) -> DataArray:
-        """Remove time steps where values are NaN."""
+        """Remove time steps where the entire field is NaN.
+
+        A time step is dropped only when *all* values are NaN; scattered
+        NaNs (e.g. land or dry cells) are kept.
+        """
         if not self._has_time_axis:
             raise ValueError("Not available if no time axis!")
 
@@ -480,11 +484,29 @@ class DataArray:
         idx = list(np.where(~np.isnan(x).all(axis=axes))[0])
         return self.isel(time=idx)  # type: ignore
 
-    def flipud(self) -> DataArray:
-        """Flip upside down (on first non-time axis)."""
+    def _flipud(self) -> DataArray:
+        """Flip values on the first non-time axis, without warning."""
         first_non_t_axis = 1 if self._has_time_axis else 0
         self.values = np.flip(self.values, axis=first_non_t_axis)
         return self
+
+    def flipud(self) -> DataArray:
+        """Flip upside down (on first non-time axis).
+
+        Deprecated since v3.6: flipud() will be removed in v4.0. It mirrors
+        values without moving coordinates; for flexible mesh data use
+        isel(element=...), and for a data-only mirror on a structured grid
+        assign np.flip(...) to values explicitly.
+        """
+        warnings.warn(
+            "flipud() is deprecated and will be removed in v4.0. It mirrors "
+            "values without moving coordinates; use isel(element=...) for "
+            "flexible mesh data, or assign np.flip(...) to values for a "
+            "data-only mirror.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self._flipud()
 
     def describe(self, percentiles=None, include=None, exclude=None) -> pd.DataFrame:  # type: ignore
         """Generate descriptive statistics by wrapping [](`pandas.DataFrame.describe`).
@@ -1026,7 +1048,7 @@ class DataArray:
                         raise ValueError("both x and y must be specified")
 
                     xr_da = self.to_xarray()
-                    dai = xr_da.interp(x=x, y=y).values
+                    dai = xr_da.interp(x=x, y=y).values.astype(self.dtype, copy=False)
                     geometry = GeometryPoint2D(x=x, y=y, projection=g.projection)
 
                 case Grid1D():
@@ -1165,7 +1187,7 @@ class DataArray:
             kind=method,
             bounds_error=not extrapolate,
             fill_value=fill_value,
-        )(t_out)
+        )(t_out).astype(self.dtype, copy=False)
 
         zn = (
             None
@@ -1177,7 +1199,7 @@ class DataArray:
                 kind=method,
                 bounds_error=not extrapolate,
                 fill_value=fill_value,
-            )(t_out)
+            )(t_out).astype(self._zn.dtype, copy=False)
         )
 
         return DataArray(
@@ -1434,6 +1456,9 @@ class DataArray:
     def ptp(self, axis: int | str = 0, **kwargs: Any) -> DataArray:
         """Range (max - min) a.k.a Peak to Peak along an axis.
 
+        Deprecated since v3.6: ptp() will be removed in v4.0. Use
+        .max() - .min() instead.
+
         Parameters
         ----------
         axis: (int, str, None), optional
@@ -1447,6 +1472,12 @@ class DataArray:
             array with peak to peak values
 
         """
+        warnings.warn(
+            "ptp() is deprecated and will be removed in v4.0. "
+            "Use .max() - .min() instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
         return self.aggregate(axis=axis, func=np.ptp, **kwargs)
 
     def average(
