@@ -34,14 +34,45 @@ class GeometryFMPointSpectrum(_Geometry):
     @property
     def dims(self) -> tuple[str, ...]:
         """Names of the spectral dimensions."""
-        if self.directions is None:
-            return ("frequency",)
-        else:
-            return ("direction", "frequency")
+        dims: list[str] = []
+        if self.directions is not None:
+            dims.append("direction")
+        if self.frequencies is not None:
+            dims.append("frequency")
+        return tuple(dims)
 
     def get_space_axis(self) -> tuple[int, ...]:
         """Point spectrum has no geographic space dimensions."""
         return ()
+
+    def isel(self, idx: Sequence[int], axis: int) -> GeometryFMPointSpectrum:
+        """Select along a spectral axis; a single index removes that axis.
+
+        Parameters
+        ----------
+        idx : Sequence[int]
+            Indices along the axis
+        axis : int
+            Position in dims
+
+        Returns
+        -------
+        GeometryFMPointSpectrum
+            Geometry with the selected frequencies or directions
+
+        """
+        idx = np.atleast_1d(idx)
+        single = len(idx) == 1
+        frequencies, directions = self._frequencies, self._directions
+        if self.dims[axis] == "frequency":
+            assert frequencies is not None
+            frequencies = None if single else frequencies[idx]
+        else:
+            assert directions is not None
+            directions = None if single else directions[idx]
+        return GeometryFMPointSpectrum(
+            frequencies=frequencies, directions=directions, x=self.x, y=self.y
+        )
 
     @property
     def is_layered(self) -> bool:
