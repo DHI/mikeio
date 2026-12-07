@@ -30,6 +30,7 @@ from mikecore.DfsuFile import DfsuFile
 from numpy.typing import NDArray
 
 import mikeio
+from mikeio.exceptions import OutsideModelDomainError
 from mikeio.spatial import GeometryFM2D, GeometryFM3D
 
 mpl.use("Agg")
@@ -315,8 +316,23 @@ def refined(draw: st.DrawFn, base: st.SearchStrategy[Mesh] | None = None) -> Mes
     return m
 
 
+@st.composite
+def stretched(draw: st.DrawFn, base: st.SearchStrategy[Mesh]) -> Mesh:
+    """Half the meshes stretched up to 10 times in x or in y.
+
+    Thin Elements crowd the nearest Element centres, so the Element that
+    contains a point can be further away (#1133).
+    """
+    m = draw(base)
+    if draw(st.booleans()):
+        xy = m.xy.copy()
+        xy[:, draw(st.integers(0, 1))] *= draw(st.floats(1, 10))
+        m = Mesh(xy, m.elements, m.projection)
+    return m
+
+
 files = st.sampled_from([REFINED, NOT_REFINED]).map(from_file)
-meshes = st.one_of(grid(), refined(), refined(files))
+meshes = stretched(st.one_of(grid(), refined(), refined(files)))
 
 
 @st.composite
@@ -481,6 +497,18 @@ def check_domain(g: GeometryFM2D) -> None:
     np.testing.assert_array_equal(
         g.find_index(coords=g.element_coordinates), np.arange(g.n_elements)
     )
+    # Each random point inside is in the Element found; the error names
+    # exactly the points outside. Not the points on Faces: rounding can put
+    # them just outside every Element there.
+    random_points = random_points[away[-len(random_points) :]]
+    inside = shapely.contains_xy(expected, random_points)
+    elements = np.array(g.to_shapely().geoms)
+    found = g.find_index(coords=random_points[inside])
+    assert shapely.within(shapely.points(random_points[inside]), elements[found]).all()
+    if not inside.all():
+        with pytest.raises(OutsideModelDomainError) as e:
+            g.find_index(coords=random_points)
+        np.testing.assert_array_equal(e.value.indices, np.flatnonzero(~inside))
 
     ax = g.plot.outline()
     assert len(ax.lines) == len(polygons.lines)
@@ -655,11 +683,12 @@ def test_invariant_under_relabelling_and_similarity(
     np.testing.assert_allclose(zn_relabelled, zn[node_map], atol=RTOL)
 
 
-@given(m=refined(), n_layers=st.integers(1, 3))
+@given(m=stretched(refined()), n_layers=st.integers(1, 3))
 def test_layered_mesh_agrees_with_its_2d_geometry(m: Mesh, n_layers: int) -> None:
     """A layered mesh has the domain of its 2D mesh.
 
-    The same boundary polygons and contains, and its top layer has the same area.
+    The same boundary polygons and contains, its top layer has the same
+    area, and find_index finds a point in the column of its 2D Element.
     """
     g2 = m.geometry()
     g3 = extrude(g2, n_layers)
@@ -674,6 +703,14 @@ def test_layered_mesh_agrees_with_its_2d_geometry(m: Mesh, n_layers: int) -> Non
         mikeio.DataArray(np.ones(g3.n_elements), geometry=g3).sel(layers="top").geometry
     )
     assert top.get_element_area().sum() == pytest.approx(g2.get_element_area().sum())
+
+    xy = g2.node_coordinates[:, :2]
+    points = np.random.default_rng(0).uniform(xy.min(0), xy.max(0), size=(200, 2))
+    points = points[g2.contains(points)]
+    z = -0.5 / n_layers  # in the top layer
+    top_of_column = {g3.e2_e3_table[e][-1] for e in g2.find_index(coords=points)}
+    found = g3.find_index(coords=np.column_stack([points, np.full(len(points), z)]))
+    assert set(found.tolist()) == top_of_column  # a set of Elements, not one per point
 
 
 # Examples
@@ -730,6 +767,18 @@ def test_coarse_element_contributes_to_hanging_nodes(name: str) -> None:
     zn = g.get_node_centered_data(np.eye(g.n_elements)[0])  # Element 0 is coarse
 
     assert (zn[HANGING_NODES[name]] > 0).all()
+
+
+def test_find_index_beside_a_coarse_face() -> None:
+    """Fine Elements crowd the nearest centres (#1133).
+
+    Coarse Element 5 is the triangle (43, 0), (86, 0), (80.5, 50), with
+    Hanging node 10 on its Face to (86, 0); (80.5, 48) is just below its top
+    corner.
+    """
+    g = read_geometry(REFINED)
+
+    assert g.find_index(coords=[(80.5, 48.0)]).tolist() == [5]
 
 
 def test_node_centered_data_at_hanging_nodes() -> None:
