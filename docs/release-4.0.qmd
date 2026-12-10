@@ -21,9 +21,13 @@ Bugs that produce wrong results are not held back for 4.0; they are fixed in 3.x
 
 A change that misses 3.7.0 does not go into 4.0; it waits for a later major release.
 
-## What to do now {#migrating}
+## Preparing for 4.0 {#migrating}
 
-1. Upgrade to the latest 3.x release:
+**Now:** nothing is required. 3.6 already warns about the plotting options that 4.0 removes; if you see one of those warnings, replace the call with the one it names.
+
+**When 3.7.0 is out (February 2027):**
+
+1. Upgrade:
 
    ```bash
    uv add "mikeio>=3.7"
@@ -42,15 +46,13 @@ A change that misses 3.7.0 does not go into 4.0; it waits for a later major rele
    filterwarnings = ["error::FutureWarning"]
    ```
 
-3. Replace each call with the one the warning names.
+3. Replace each call with the one the warning names. The migration guide, published with 3.7.0, lists every change and its replacement.
 
-If you cannot migrate yet, pin the major version:
+**If you cannot migrate before 4.0**, pin the major version:
 
 ```bash
 uv add "mikeio<4"
 ```
-
-The migration guide, listing every change and its replacement, is published with 3.7.0.
 
 ## Questions
 
