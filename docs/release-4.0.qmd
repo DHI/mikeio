@@ -21,9 +21,48 @@ Bugs that produce wrong results are not held back for 4.0; they are fixed in 3.x
 
 A change that misses 3.7.0 does not go into 4.0; it waits for a later major release.
 
+## Already deprecated {#already-deprecated}
+
+These warn in 3.6 and are removed in 4.0.
+
+### Reading and selecting
+
+| Deprecated | Use instead |
+|---|---|
+| `read(dtype=np.float64)` | `read()`, then `ds.astype(np.float64)`. Data is always read as `float32`. |
+| `da[time_label]`, e.g. `da["2018-01-01"]` | `da.sel(time="2018-01-01")` |
+| `squeeze()` on Dataset and DataArray | `isel()` with the indices you want |
+| `axis="spatial"` in `mean()`, `max()` and other reductions | `axis="space"` |
+| `ptp()` | `da.max() - da.min()` |
+| `flipud()` | `isel(element=...)` on flexible mesh data. It mirrors the values without moving the coordinates. |
+
+### Creating and changing data
+
+| Deprecated | Use instead |
+|---|---|
+| `Dataset(..., validate=...)` | Leave it out; a Dataset always checks its DataArrays. |
+| `DataArray(..., dims=...)` | Leave it out; dimensions follow from the geometry. |
+| `ds.rename(..., inplace=True)` | `ds = ds.rename(...)` |
+| `mikeio.generic.sum()` | `mikeio.generic.add()` |
+| `geometry.boundary_polylines` | `geometry.boundary_polygons` |
+
+### Plotting
+
+| Deprecated | Use instead |
+|---|---|
+| `.plot.patch()` | `.plot.pcolormesh()` |
+| `plot(plot_type=...)` | The matching method, e.g. `.plot.contourf()`, `.plot.mesh()`, `.plot.outline()` |
+| `cmin`, `cmax` | `vmin`, `vmax` |
+| `rmin`, `rmax` on spectrum plots | `ax.set_rmin()`, `ax.set_rmax()` on the returned Axes |
+| `n_refinements` | No replacement |
+| `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
+| `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
+
+More changes are added in 3.7.0; the migration guide published with it lists all of them.
+
 ## Preparing for 4.0 {#migrating}
 
-**Now:** nothing is required. 3.6 already warns about the plotting options that 4.0 removes; if you see one of those warnings, replace the call with the one it names.
+**Now:** 3.6 already warns about the changes listed under [Already deprecated](#already-deprecated). Replace them as you meet them.
 
 **When 3.7.0 is out (February 2027):**
 
