@@ -12,7 +12,7 @@ website:
         href: license.qmd
   favicon: dhi.ico
   announcement:
-    content: "**MIKE IO 4.0 is planned for March 2027.** It removes what 3.x warns about. [Read the plan](https://dhi.github.io/mikeio/release-4.0.html)"
+    content: "**MIKE IO 4.0 is planned for March 2027.** It removes what 3.x warns about. [Read the plan](/release-4.0.qmd)"
     type: info
     dismissable: true
     position: below-navbar
