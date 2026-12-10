@@ -2,7 +2,7 @@
 title: "MIKE IO 4.0 release plan"
 ---
 
-MIKE IO 4.0 is planned for **March 2027**.
+MIKE IO 4.0 will be released in **March 2027**.
 
 4.0 adds no features. It removes behaviour that gives a wrong answer without an error, and parts of the API that expose implementation details. Feature work resumes in 4.1.
 
@@ -58,7 +58,7 @@ These warn in 3.6 and are removed in 4.0.
 | `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
 | `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
 
-More changes are added in 3.7.0; the migration guide published with it lists all of them.
+Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, say so in [GitHub Discussions](https://github.com/DHI/mikeio/discussions).
 
 ## Preparing for 4.0 {#migrating}
 
