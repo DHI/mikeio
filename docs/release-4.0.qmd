@@ -58,7 +58,7 @@ These warn in 3.6 and are removed in 4.0.
 | `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
 | `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
 
-Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, say so in [GitHub Discussions](https://github.com/DHI/mikeio/discussions).
+Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, open an [issue](https://github.com/DHI/mikeio/issues).
 
 ## Preparing for 4.0 {#migrating}
 
@@ -95,4 +95,4 @@ uv add "mikeio<4"
 
 ## Questions
 
-Ask in [GitHub Discussions](https://github.com/DHI/mikeio/discussions), or open an [issue](https://github.com/DHI/mikeio/issues) if a change in the plan breaks your work.
+Open an [issue](https://github.com/DHI/mikeio/issues).
