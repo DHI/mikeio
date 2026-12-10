@@ -15,6 +15,11 @@ For questions or feature requests, please open a [GitHub Discussion](https://git
 - **[PFS File Support](features/pfs-support.md)** — Read, modify, and write MIKE parameter files (.pfs) as structured Python objects.
 - **[Plotting](features/plotting.md)** — Geometry-aware matplotlib plotting for time series, grids, and flexible meshes.
 
+## Planned
+
+
+- **[MIKE IO 4.0](features/mikeio-4.md)** — Cleanup release planned for March 2027: no new features; removes what 3.7 warns about.
+
 ## Under Consideration
 
 
