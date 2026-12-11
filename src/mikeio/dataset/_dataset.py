@@ -555,15 +555,13 @@ class Dataset:
         """Flip data upside down (on first non-time axis).
 
         Deprecated since v3.6: flipud() will be removed in v4.0. It mirrors
-        values without moving coordinates; for flexible mesh data use
-        isel(element=...), and for a data-only mirror on a structured grid
-        assign np.flip(...) to values explicitly.
+        values without moving coordinates. Put the rows in the right order
+        with NumPy, e.g. np.flipud(), before creating the DataArray.
         """
         warnings.warn(
             "flipud() is deprecated and will be removed in v4.0. It mirrors "
-            "values without moving coordinates; use isel(element=...) for "
-            "flexible mesh data, or assign np.flip(...) to values for a "
-            "data-only mirror.",
+            "values without moving coordinates. Put the rows in the right "
+            "order with NumPy, e.g. np.flipud(), before creating the DataArray.",
             FutureWarning,
             stacklevel=2,
         )
