@@ -246,23 +246,30 @@ da3d.z.elements.shape    # (n_time, n_elements) — mean of each element's node 
 cached on first access. The same accessor is available on Datasets
 (`ds.z.nodes`, `ds.z.elements`) and is delegated to the first item.
 
-### Worked example: dz-weighted column-mean
+### Vertical aggregation
 
-Element-center z-coordinates are useful for vertical integration. The cell
-height `dz` between layer interfaces can be approximated from successive
-element-center z-values within a column; for a clean dz, take a vertical column
-slice first:
+`axis="z"` aggregates over the layers of each column and returns a 2D result:
 
 ```{python}
-column = ds3d.sel(x=333934.1, y=6158101.5)
-ze = column["Temperature"].z.elements   # (n_time, n_layers)
-dz = np.diff(ze, axis=-1)
-dz = np.concatenate([dz[:, :1], dz], axis=-1)   # pad to match n_layers
-
-T = column["Temperature"].to_numpy()
-T_mean = (T * dz).sum(axis=-1) / dz.sum(axis=-1)
-T_mean.shape   # depth-weighted temperature per timestep
+da3d.mean(axis="z")
 ```
+
+`mean(axis="z")` is the depth average: each layer is weighted by its thickness,
+taken from the z-coordinates of the timestep. `max(axis="z")` and
+`min(axis="z")` give the vertical extremes. Layers without a value are skipped.
+
+```{python}
+da3d.max(axis="z").isel(time=-1).plot();
+```
+
+To aggregate over part of the water column, select whole layers first, e.g. the
+three top layers:
+
+```{python}
+da3d.sel(layers=[-1, -2, -3]).mean(axis="z")
+```
+
+Aggregation over a depth range in metres (e.g. 0–10 m) is not supported.
 
 ### Non-layered DataArrays
 

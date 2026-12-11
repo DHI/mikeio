@@ -111,6 +111,12 @@ df_compare.plot(title="Simple mean vs area-weighted average");
 ```
 
 
+## Vertical aggregations
+
+On a 3D dfsu, `mean(axis="z")`, `max(axis="z")` and `min(axis="z")` aggregate over the layers of each column and return a 2D result. The mean is weighted by layer thickness. See [Vertical aggregation](dfsu.qmd#vertical-aggregation).
+
+On a dfs3, `"z"` is an ordinary grid axis and works with every aggregation.
+
 ## Total aggregations
 
 Aggregate over both time and space.
