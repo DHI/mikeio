@@ -34,7 +34,7 @@ These warn in 3.6 and are removed in 4.0.
 | `squeeze()` on Dataset and DataArray | `isel()` with the indices you want |
 | `axis="spatial"` in `mean()`, `max()` and other reductions | `axis="space"` |
 | `ptp()` | `da.max() - da.min()` |
-| `flipud()` | `isel(element=...)` on flexible mesh data. It mirrors the values without moving the coordinates. |
+| `flipud()` on dfs2 data | Put the rows in the right order with NumPy, e.g. `np.flipud()`, before you create the DataArray. |
 
 ### Creating and changing data
 
