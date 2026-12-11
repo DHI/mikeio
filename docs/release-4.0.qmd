@@ -1,0 +1,98 @@
+---
+title: "MIKE IO 4.0 release plan"
+---
+
+MIKE IO 4.0 will be released in **March 2027**.
+
+4.0 removes behaviour that gives a wrong answer without an error, and parts of the API that expose implementation details.
+
+## The rule
+
+**4.0 removes only what a released 3.x version has already warned about.** Every change in 4.0 is announced first by a `FutureWarning` in 3.x that names the replacement. If your code runs on the last 3.x release without a `FutureWarning` from MIKE IO, it runs on 4.0.
+
+Bugs that produce wrong results are not held back for 4.0; they are fixed in 3.x as they are found.
+
+## Schedule
+
+| When | Release | What happens |
+|------|---------|--------------|
+| February 2027 | 3.7.0 | Every 4.0 change warns, and the [migration guide](#migrating) is published. |
+| March 2027 | 4.0.0 | Deprecated code is removed; the warnings become errors. |
+
+A change that misses 3.7.0 does not go into 4.0; it waits for a later major release.
+
+## Already deprecated {#already-deprecated}
+
+These warn in 3.6 and are removed in 4.0.
+
+### Reading and selecting
+
+| Deprecated | Use instead |
+|---|---|
+| `read(dtype=np.float64)` | `read()`, then `ds.astype(np.float64)`. Data is always read as `float32`. |
+| `da[time_label]`, e.g. `da["2018-01-01"]` | `da.sel(time="2018-01-01")` |
+| `squeeze()` on Dataset and DataArray | `isel()` with the indices you want |
+| `axis="spatial"` in `mean()`, `max()` and other reductions | `axis="space"` |
+| `ptp()` | `da.max() - da.min()` |
+| `flipud()` on dfs2 data | Put the rows in the right order with NumPy, e.g. `np.flipud()`, before you create the DataArray. |
+
+### Creating and changing data
+
+| Deprecated | Use instead |
+|---|---|
+| `Dataset(..., validate=...)` | Leave it out; a Dataset always checks its DataArrays. |
+| `DataArray(..., dims=...)` | Leave it out; dimensions follow from the geometry. |
+| `ds.rename(..., inplace=True)` | `ds = ds.rename(...)` |
+| `mikeio.generic.sum()` | `mikeio.generic.add()` |
+| `geometry.boundary_polylines` | `geometry.boundary_polygons` |
+
+### Plotting
+
+| Deprecated | Use instead |
+|---|---|
+| `.plot.patch()` | `.plot.pcolormesh()` |
+| `plot(plot_type=...)` | The matching method, e.g. `.plot.contourf()`, `.plot.mesh()`, `.plot.outline()` |
+| `cmin`, `cmax` | `vmin`, `vmax` |
+| `rmin`, `rmax` on spectrum plots | `ax.set_rmin()`, `ax.set_rmax()` on the returned Axes |
+| `n_refinements` | No replacement |
+| `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
+| `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
+
+Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, open an [issue](https://github.com/DHI/mikeio/issues).
+
+## Preparing for 4.0 {#migrating}
+
+**Now:** 3.6 already warns about the changes listed under [Already deprecated](#already-deprecated). Replace them as you meet them.
+
+**When 3.7.0 is out (February 2027):**
+
+1. Upgrade:
+
+   ```bash
+   uv add "mikeio>=3.7"
+   ```
+
+2. Run your scripts with `FutureWarning` turned into an error, so each use of a deprecated API stops at the line that calls it:
+
+   ```bash
+   uv run python -W error::FutureWarning my_script.py
+   ```
+
+   For a test suite, add this to `pyproject.toml`:
+
+   ```toml
+   [tool.pytest.ini_options]
+   filterwarnings = ["error::FutureWarning"]
+   ```
+
+3. Replace each call with the one the warning names. The migration guide, published with 3.7.0, lists every change and its replacement.
+
+**If you cannot migrate before 4.0**, pin the major version:
+
+```bash
+uv add "mikeio<4"
+```
+
+## Questions
+
+Open an [issue](https://github.com/DHI/mikeio/issues).

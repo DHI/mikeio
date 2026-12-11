@@ -11,6 +11,11 @@ website:
       - text: "License: BSD-3-Clause"
         href: license.qmd
   favicon: dhi.ico
+  announcement:
+    content: "**MIKE IO 4.0 will be released in March 2027.** It removes what 3.x warns about. [Read the plan](/release-4.0.qmd)"
+    type: info
+    dismissable: true
+    position: below-navbar
   repo-url: https://github.com/DHI/mikeio
   repo-actions: [edit]
   repo-subdir: docs
