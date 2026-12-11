@@ -963,14 +963,28 @@ class GeometryFM2D(_GeometryFM):
             n1 = face_remains[:, 1]
             polyline = [n0[0], n1[0]]
             index_to_delete = [0]
+            used = {0}
+            on_line = {n0[0], n1[0]}
             count = 0
             end_points = face_remains[0, 1]
             while True:
-                next_point_index = np.where(n0 == end_points)
-                if next_point_index[0].size != 0:
-                    polyline.append(face_remains[next_point_index[0][0], 1])
-                    index_to_delete.append(next_point_index[0][0])
-                    end_points = polyline[-1]
+                # each face is used once (a node may be shared by several faces)
+                next_point_index = [
+                    i for i in np.where(n0 == end_points)[0] if i not in used
+                ]
+                if next_point_index:
+                    end_points = face_remains[next_point_index[0], 1]
+                    pinched = end_points != polyline[0] and end_points in on_line
+                    polyline.append(end_points)
+                    index_to_delete.append(next_point_index[0])
+                    used.add(next_point_index[0])
+                    on_line.add(end_points)
+                    if pinched:
+                        # pinched node: close the loop that returned to it
+                        loop_start = polyline.index(end_points)
+                        polygons.append(polyline[loop_start:])
+                        polyline = polyline[: loop_start + 1]
+                        on_line = set(polyline)
                 count += 1
                 if count > face_remains.shape[0] or polyline[0] == end_points:
                     break

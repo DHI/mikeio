@@ -914,9 +914,6 @@ def test_to_dfs_keeps_submesh_type(
 # Known bugs, not specific to Locally refined meshes; strict, so a fix shows
 
 
-@pytest.mark.xfail(
-    strict=True, reason="boundary tracing where the boundary touches itself at a Node"
-)
 def test_boundary_pinched_at_a_node() -> None:
     xy = np.array(
         [[150, 0], [150, 25], [150, 50], [134, 0], [134, 50], [134, 25]], float

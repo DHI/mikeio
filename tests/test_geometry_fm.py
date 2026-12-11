@@ -352,3 +352,29 @@ def test_equality_shifted_coords() -> None:
 
     g2 = GeometryFM2D(node_coordinates=nc2, element_table=el, projection="LONG/LAT")
     assert g != g2
+
+
+def test_contains_with_pinched_boundary_node() -> None:
+    # 3x3 squares split into triangles, squares (0,0) and (1,1) removed:
+    # the two holes touch in node (1,1), shared by four boundary faces
+    xy = [(3, 3), (2, 3), (1, 3), (0, 3), (3, 2), (2, 2), (1, 2), (0, 2)]
+    xy += [(3, 1), (2, 1), (1, 1), (0, 1), (3, 0), (2, 0), (1, 0)]
+    nodes = np.array([(x, y, 0.0) for x, y in xy])
+    elements = np.array(
+        [[14, 13, 9], [14, 9, 10], [13, 12, 8], [13, 8, 9], [11, 10, 6]]
+        + [[11, 6, 7], [9, 8, 4], [9, 4, 5], [7, 6, 2], [7, 2, 3]]
+        + [[6, 5, 1], [6, 1, 2], [5, 4, 0], [5, 0, 1]]
+    )
+    pts = np.array([(0.5, 0.5), (1.5, 1.5), (0.5, 1.5), (2.7, 0.3), (2.7, 1.3)])
+    expected = [False, False, True, True, True]
+
+    g = GeometryFM2D(
+        node_coordinates=nodes, element_table=elements, projection="NON-UTM"
+    )
+    assert g.contains(pts).tolist() == expected
+
+    # independent of the node numbering
+    g2 = GeometryFM2D(
+        node_coordinates=nodes[::-1], element_table=14 - elements, projection="NON-UTM"
+    )
+    assert g2.contains(pts).tolist() == expected
