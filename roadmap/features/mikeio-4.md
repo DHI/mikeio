@@ -2,7 +2,7 @@
 title: "MIKE IO 4.0"
 status: "Planned"
 category: "Release"
-summary: "Cleanup release planned for March 2027: no new features; removes what 3.7 warns about."
+summary: "Major release planned for March 2027; removes what 3.7 warns about."
 ---
 
 ## Value Proposition

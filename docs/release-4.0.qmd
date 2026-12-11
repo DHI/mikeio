@@ -4,7 +4,7 @@ title: "MIKE IO 4.0 release plan"
 
 MIKE IO 4.0 will be released in **March 2027**.
 
-4.0 adds no features. It removes behaviour that gives a wrong answer without an error, and parts of the API that expose implementation details. Feature work resumes in 4.1.
+4.0 removes behaviour that gives a wrong answer without an error, and parts of the API that expose implementation details.
 
 ## The rule
 

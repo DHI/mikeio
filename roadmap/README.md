@@ -18,7 +18,7 @@ For questions or feature requests, please open an [issue](https://github.com/DHI
 ## Planned
 
 
-- **[MIKE IO 4.0](features/mikeio-4.md)** — Cleanup release planned for March 2027: no new features; removes what 3.7 warns about.
+- **[MIKE IO 4.0](features/mikeio-4.md)** — Major release planned for March 2027; removes what 3.7 warns about.
 
 ## Under Consideration
 
