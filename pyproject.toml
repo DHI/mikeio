@@ -12,7 +12,6 @@ dependencies = [
     "pandas>=2.2",
     "matplotlib>=3.9",
     "scipy>=1.14",
-    "tqdm>=4.66",
     "xarray>=2024.9.0",
 ]
 
@@ -125,4 +124,4 @@ disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["pandas", "mikecore.*", "tqdm", "scipy.*", "shapely.*"]
+module = ["pandas", "mikecore.*", "scipy.*", "shapely.*"]

@@ -10,7 +10,6 @@ from mikecore.eum import eumQuantity, eumUnit
 import numpy as np
 from numpy.typing import NDArray
 import pandas as pd
-from tqdm import tqdm
 
 from .._version import __dfs_version__
 from ..dataset import Dataset
@@ -25,7 +24,6 @@ from ._dfs import (
 from ._custom_blocks import readonly_custom_blocks, write_custom_blocks
 from ..eum import TimeStepUnit
 from ..spatial import Grid1D
-from .._options import _show_progress
 from .._path import normalize_output_path
 
 
@@ -160,7 +158,7 @@ class Dfs1(_Dfs123):
         t_seconds = np.zeros(len(time_steps))
 
         with _opened(DfsFileFactory.Dfs1FileOpen(self._filename)) as dfs:
-            for i, it in enumerate(tqdm(time_steps, disable=not _show_progress())):
+            for i, it in enumerate(time_steps):
                 for item in range(n_items):
                     itemdata = dfs.ReadItemTimeStep(item_numbers[item] + 1, int(it))
 
