@@ -80,10 +80,21 @@ class BoundaryPolygons:
         return cnts
 
 
+def _drop_overridden_aliases(
+    defaults: dict[str, Any],
+    overrides: dict[str, Any],
+    aliases: dict[str, str],
+) -> None:
+    """Drop default keys whose matplotlib alias is supplied in overrides."""
+    for alias, canonical in aliases.items():
+        if alias in overrides and canonical in defaults:
+            del defaults[canonical]
+
+
 def _plot_map(
     geometry: GeometryFM2D | GeometryFM3D,
     z: np.ndarray | None = None,
-    plot_type: Literal[
+    plot_kind: Literal[
         "patch", "mesh_only", "shaded", "contour", "contourf", "outline_only"
     ] = "patch",
     title: str | None = None,
@@ -97,11 +108,17 @@ def _plot_map(
     figsize: tuple[float, float] | None = None,
     ax: Axes | None = None,
     add_colorbar: bool = True,
+    **kwargs: Any,
 ) -> Axes:
     """Plot unstructured data and/or mesh, mesh outline."""
     import matplotlib.pyplot as plt
     import matplotlib
 
+    for removed in ("plot_type", "n_refinements"):
+        if removed in kwargs:
+            raise TypeError(f"unexpected keyword argument {removed!r}")
+
+    plot_type = plot_kind
     VALID_PLOT_TYPES = (
         "mesh_only",
         "outline_only",
@@ -160,7 +177,7 @@ def _plot_map(
 
     if plot_type == "patch":
         fig_obj: Any = _plot_patch(
-            ax, nc, element_table, show_mesh, cmap, cmap_norm, z, vmin, vmax
+            ax, nc, element_table, show_mesh, cmap, cmap_norm, z, vmin, vmax, **kwargs
         )
 
     else:
@@ -172,43 +189,51 @@ def _plot_map(
 
         if plot_type == "shaded":
             ax.triplot(triang, lw=mesh_linewidth, color=MESH_COL)
-            fig_obj = ax.tripcolor(
-                triang,
-                zn,
-                edgecolors="face",
-                cmap=cmap,
-                vmin=vmin,
-                vmax=vmax,
-                linewidths=0.3,
-                shading="gouraud",
+            tripcolor_kwargs: dict[str, Any] = {
+                "edgecolors": "face",
+                "cmap": cmap,
+                "vmin": vmin,
+                "vmax": vmax,
+                "linewidths": 0.3,
+                "shading": "gouraud",
+            }
+            _drop_overridden_aliases(
+                tripcolor_kwargs,
+                kwargs,
+                {"edgecolor": "edgecolors", "linewidth": "linewidths"},
             )
+            tripcolor_kwargs.update(kwargs)
+            fig_obj = ax.tripcolor(triang, zn, **tripcolor_kwargs)
 
         elif plot_type == "contour":
             ax.triplot(triang, lw=mesh_linewidth, color=MESH_COL_DARK)
-            fig_obj = ax.tricontour(
-                triang,
-                zn,
-                levels=levels,
-                linewidths=[1.2],
-                cmap=cmap,
-                norm=cmap_norm,
+            contour_kwargs: dict[str, Any] = {
+                "levels": levels,
+                "linewidths": [1.2],
+                "cmap": cmap,
+                "norm": cmap_norm,
+            }
+            _drop_overridden_aliases(
+                contour_kwargs, kwargs, {"linewidth": "linewidths"}
             )
+            contour_kwargs.update(kwargs)
+            fig_obj = ax.tricontour(triang, zn, **contour_kwargs)
             ax.clabel(fig_obj, fmt="%1.2f", inline=1, fontsize=9)
             ax.set_title(label)
             add_colorbar = False
 
         elif plot_type == "contourf":
             ax.triplot(triang, lw=mesh_linewidth, color=MESH_COL)
-            fig_obj = ax.tricontourf(
-                triang,
-                zn,
-                levels=levels,
-                cmap=cmap,
-                norm=cmap_norm,
-                extend=cbar_extend,
-                vmin=vmin,
-                vmax=vmax,
-            )
+            contourf_kwargs: dict[str, Any] = {
+                "levels": levels,
+                "cmap": cmap,
+                "norm": cmap_norm,
+                "extend": cbar_extend,
+                "vmin": vmin,
+                "vmax": vmax,
+            }
+            contourf_kwargs.update(kwargs)
+            fig_obj = ax.tricontourf(triang, zn, **contourf_kwargs)
 
         if show_mesh and (not _is_tri_only(element_table)):
             _add_non_tri_mesh(ax, nc, element_table, plot_type)
@@ -303,6 +328,7 @@ def _plot_patch(
     z: np.ndarray,
     vmin: float,
     vmax: float,
+    **kwargs: Any,
 ) -> PatchCollection:
     patches = _to_polygons(nc, element_table)
 
@@ -313,13 +339,19 @@ def _plot_patch(
         edgecolor = "face"
         linewidth = None
 
-    fig_obj = PatchCollection(
-        patches,
-        cmap=cmap,
-        norm=cmap_norm,
-        edgecolor=edgecolor,
-        linewidths=linewidth,
+    collection_kwargs: dict[str, Any] = {
+        "cmap": cmap,
+        "norm": cmap_norm,
+        "edgecolor": edgecolor,
+        "linewidths": linewidth,
+    }
+    _drop_overridden_aliases(
+        collection_kwargs,
+        kwargs,
+        {"edgecolors": "edgecolor", "linewidth": "linewidths"},
     )
+    collection_kwargs.update(kwargs)
+    fig_obj = PatchCollection(patches, **collection_kwargs)
 
     fig_obj.set_array(z)
     fig_obj.set_clim(vmin, vmax)
@@ -353,12 +385,11 @@ def _add_colorbar(
     cbar_extend: str,
 ) -> None:
     from mpl_toolkits.axes_grid1 import make_axes_locatable  # type: ignore
-    import matplotlib.pyplot as plt
 
     cax = make_axes_locatable(ax).append_axes("right", size="5%", pad=0.05)
     cmap_sm = cmap_ScMappable if cmap_ScMappable else fig_obj
 
-    plt.colorbar(
+    ax.figure.colorbar(
         cmap_sm,  # type: ignore
         label=label,
         cax=cax,
@@ -557,10 +588,14 @@ def _plot_vertical_profile(
 
     if cmap is None:
         cmap = "jet"
-    try:
-        pc = PolyCollection(verts, cmap=cmap, **kwargs)
-    except AttributeError as err:
-        raise TypeError(str(err)) from err
+    for removed in ("cmin", "cmax"):
+        if removed in kwargs:
+            raise TypeError(f"unexpected keyword argument {removed!r}")
+    if edge_color is not None:
+        kwargs.setdefault("edgecolor", edge_color)
+    if "edgecolor" in kwargs and "edgecolors" in kwargs:
+        kwargs.pop("edgecolor")
+    pc = PolyCollection(verts, cmap=cmap, **kwargs)
 
     if vmin is None:
         vmin = np.nanmin(values)
@@ -569,10 +604,8 @@ def _plot_vertical_profile(
     pc.set_clim(vmin, vmax)
 
     if add_colorbar:
-        plt.colorbar(pc, ax=ax, label=label, orientation="vertical")
+        ax.figure.colorbar(pc, ax=ax, label=label, orientation="vertical")
     pc.set_array(values)
-
-    pc.set_edgecolor(edge_color)  # type: ignore[arg-type]
 
     ax.add_collection(pc)
     ax.autoscale()

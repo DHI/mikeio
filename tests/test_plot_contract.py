@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
-from typing import Any, get_type_hints
+from collections.abc import Callable, Iterator
+from typing import Any, cast, get_type_hints
 
 import matplotlib as mpl
+import numpy as np
 import pytest
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgba
 
 import mikeio
 from mikeio import Mesh
@@ -20,14 +22,22 @@ from mikeio.dataset import (
     DataArrayPlotterGrid2D,
     DataArrayPlotterLineSpectrum,
     DataArrayPlotterPointSpectrum,
-    Plotter,
 )
+from mikeio.dataset._data_plot import Plotter
 from mikeio.spatial._FM_geometry import GeometryFMPlotter
 from mikeio.spatial._FM_geometry_layered import GeometryFMVerticalProfilePlotter
 from mikeio.spatial._grid_geometry import Grid2DPlotter
 
 mpl.use("Agg")
 mpl.rcParams.update({"figure.max_open_warning": 100})
+
+
+@pytest.fixture(autouse=True)
+def _close_figures() -> Iterator[None]:
+    yield
+    import matplotlib.pyplot as plt
+
+    plt.close("all")
 
 
 def _geometry(path: str) -> Any:
@@ -93,6 +103,13 @@ def test_dataarray_plot_is_annotated_with_protocol() -> None:
     assert get_type_hints(mikeio.DataArray).get("plot") is Plotter
 
 
+def test_plotter_protocol_is_internal() -> None:
+    import mikeio.dataset
+
+    assert "Plotter" not in mikeio.dataset.__all__
+    assert not hasattr(mikeio.dataset, "Plotter")
+
+
 def test_point_spectrum_plot_methods_expose_shared_arguments() -> None:
     for name in ("__call__", "pcolormesh", "contour", "contourf"):
         method = getattr(DataArrayPlotterPointSpectrum, name)
@@ -119,6 +136,144 @@ def test_arguments_after_ax_are_keyword_only() -> None:
     with pytest.raises(TypeError):
         geom.plot.mesh(ax, "Mesh")
     plt.close("all")
+
+
+def test_dataset_plot_figsize_is_keyword_only() -> None:
+    ds = mikeio.read("tests/testdata/random.dfs0")
+    ax = ds.plot(figsize=(4, 3))
+    assert isinstance(ax, Axes)
+    with pytest.raises(TypeError):
+        ds.plot((4, 3))  # type: ignore[misc]
+
+
+def test_fm_plot_kwargs_reach_matplotlib() -> None:
+    da = mikeio.read("tests/testdata/HD2D.dfsu", time=0)["Surface elevation"]
+    assert da.plot(alpha=0.5).collections[0].get_alpha() == 0.5
+    assert da.plot.pcolormesh(alpha=0.5).collections[0].get_alpha() == 0.5
+    assert da.plot.contourf(alpha=0.5, levels=5).collections[0].get_alpha() == 0.5
+    assert da.plot.contour(alpha=0.5, levels=5).collections[0].get_alpha() == 0.5
+    edges = np.asarray(
+        cast(Any, da.plot(edgecolors="red").collections[0].get_edgecolor()),
+        dtype=float,
+    )
+    np.testing.assert_allclose(edges, [to_rgba("red")])
+
+
+def test_mesh_kwargs_override_defaults() -> None:
+    import matplotlib.pyplot as plt
+
+    msh = Mesh("tests/testdata/odense_rough.mesh")
+    cases: tuple[dict[str, Any], ...] = (
+        {"edgecolor": "red", "facecolor": "blue", "linewidths": 0.5},
+        {"edgecolors": "red", "facecolors": "blue", "linewidth": 0.5},
+    )
+    for kwargs in cases:
+        ax = msh.plot.mesh(**kwargs)
+        patch_collection = ax.collections[0]
+        edgecolor = np.asarray(cast(Any, patch_collection.get_edgecolor()), dtype=float)
+        facecolor = np.asarray(cast(Any, patch_collection.get_facecolor()), dtype=float)
+        linewidth = np.asarray(cast(Any, patch_collection.get_linewidth()), dtype=float)
+        np.testing.assert_allclose(edgecolor, [to_rgba("red")])
+        np.testing.assert_allclose(facecolor, [to_rgba("blue")])
+        assert linewidth[0] == 0.5
+        plt.close("all")
+
+
+def test_mesh_and_outline_titles_are_consistent() -> None:
+    da_fm = mikeio.read("tests/testdata/HD2D.dfsu", time=0)["Surface elevation"]
+    geom = _geometry("tests/testdata/FakeLake.dfsu")
+    assert da_fm.plot.mesh().get_title() == "Mesh"
+    assert geom.plot.mesh().get_title() == "Mesh"
+    assert da_fm.plot.mesh(title=None).get_title() == ""
+    assert geom.plot.mesh(title=None).get_title() == ""
+    assert da_fm.plot.outline().get_title() == "Outline"
+    assert geom.plot.outline().get_title() == "Outline"
+    assert da_fm.plot.outline(title=None).get_title() == ""
+    assert geom.plot.outline(title=None).get_title() == ""
+
+
+def test_vertical_profile_edgecolor_is_preserved() -> None:
+    da = mikeio.Dfsu2DV("tests/testdata/oresund_vertical_slice.dfsu").read(
+        time=1, items=1
+    )[0]
+    ax = da.plot(edgecolor="red")
+    edges = np.asarray(cast(Any, ax.collections[0].get_edgecolor()), dtype=float)
+    np.testing.assert_allclose(edges, [to_rgba("red")])
+    ax = da.plot(edge_color="blue")
+    edges = np.asarray(cast(Any, ax.collections[0].get_edgecolor()), dtype=float)
+    np.testing.assert_allclose(edges, [to_rgba("blue")])
+
+
+@pytest.mark.parametrize(
+    "make_plot",
+    [
+        pytest.param(
+            lambda ax: mikeio.read("tests/testdata/tide1.dfs1")[0].plot.pcolormesh(
+                ax=ax
+            ),
+            id="grid1d_pcolormesh",
+        ),
+        pytest.param(
+            lambda ax: mikeio.read("tests/testdata/gebco_sound.dfs2")[0].plot.contourf(
+                ax=ax
+            ),
+            id="grid2d_contourf",
+        ),
+        pytest.param(
+            lambda ax: mikeio.read("tests/testdata/gebco_sound.dfs2")[
+                0
+            ].plot.pcolormesh(ax=ax),
+            id="grid2d_pcolormesh",
+        ),
+        pytest.param(
+            lambda ax: mikeio.read("tests/testdata/oresund_sigma_z.dfsu")
+            .sel(x=333934.1, y=6158101.5)["Temperature"]
+            .plot.pcolormesh(ax=ax),
+            id="vertical_column_pcolormesh",
+        ),
+    ],
+)
+def test_grid_plot_colorbar_uses_given_axes(make_plot: Callable[[Axes], Axes]) -> None:
+    import matplotlib.pyplot as plt
+
+    fig, (ax1, ax2) = plt.subplots(1, 2)
+    fig.canvas.draw()
+    before = ax2.get_position().bounds
+    plt.sca(ax2)
+    ax = make_plot(ax1)
+    fig.canvas.draw()
+    assert ax is ax1
+    # autofmt_xdate adjusts heights; a colorbar on the wrong axes steals width
+    after = ax2.get_position().bounds
+    np.testing.assert_allclose([after[0], after[2]], [before[0], before[2]])
+
+
+def test_grid_plot_uses_figure_of_given_axes() -> None:
+    import matplotlib.pyplot as plt
+
+    da = mikeio.read("tests/testdata/gebco_sound.dfs2")[0]
+    fig1, ax1 = plt.subplots()
+    fig2, ax2 = plt.subplots()
+    plt.sca(ax2)
+    ax = da.plot.pcolormesh(ax=ax1)
+    assert ax is ax1
+    assert len(fig1.axes) == 2
+    assert len(fig2.axes) == 1
+
+
+def test_spectrum_plot_uses_given_axes_for_colorbar() -> None:
+    import matplotlib.pyplot as plt
+
+    da = mikeio.read("tests/testdata/spectra/pt_spectra.dfsu")[0]
+    fig, (ax1, ax2) = plt.subplots(1, 2, subplot_kw={"projection": "polar"})
+    fig.canvas.draw()
+    before = ax2.get_position().bounds
+    plt.sca(ax2)
+    ax = da.plot.contour(ax=ax1)
+    fig.canvas.draw()
+    assert ax is ax1
+    np.testing.assert_allclose(ax2.get_position().bounds, before)
+    assert len(fig.axes) == 3
 
 
 def test_title_is_applied_by_explicit_call_argument() -> None:
@@ -149,23 +304,23 @@ def test_deprecated_plot_keywords_removed() -> None:
         time=1, items=1
     )[0]
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="plot_type"):
         da_fm.plot(plot_type="contour")
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="plot_type"):
         geom.plot(plot_type="contour")
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="plot_type"):
         msh.plot(plot_type="patch")
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="plot_type"):
         da_spec.plot(plot_type="shaded")
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="n_refinements"):
         geom.plot.contourf(levels=None, n_refinements=1)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="n_refinements"):
         da_fm.plot.contourf(n_refinements=1)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="cmin"):
         da_profile.plot(cmin=0, cmax=1)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="rmin"):
         da_spec.plot(rmin=0.05)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="rmax"):
         da_spec.plot(rmax=8)
 
 
@@ -173,6 +328,10 @@ GEOMETRIES: list[tuple[str, Callable[[], Any]]] = [
     (
         "dfs0",
         lambda: mikeio.read("tests/testdata/random.dfs0")[0],
+    ),
+    (
+        "generic_2d",
+        lambda: mikeio.DataArray(np.arange(12.0).reshape(3, 4)),
     ),
     (
         "dfs1",

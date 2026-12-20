@@ -24,6 +24,7 @@ from ..eum import EUMType, EUMUnit
 from ..exceptions import OutsideModelDomainError
 from .._interpolation import Interpolant
 from ._FM_plot import (
+    _drop_overridden_aliases,
     _get_node_centered_data,
     _plot_map,
     BoundaryPolygons,
@@ -222,7 +223,7 @@ class GeometryFMPlotter:
 
         return _plot_map(
             geometry=self.g,
-            plot_type=plot_type,
+            plot_kind=plot_type,
             ax=ax,
             title=title,
             label=label,
@@ -261,13 +262,22 @@ class GeometryFMPlotter:
         ax.set_aspect(self.g._plot_aspect)
 
         patches = _to_polygons(self.g.node_coordinates, self.g.element_table)
-        fig_obj = PatchCollection(
-            patches,
-            edgecolor="0.6",
-            facecolor="none",
-            linewidths=0.3,
-            **kwargs,
+        collection_kwargs: dict[str, Any] = {
+            "edgecolor": "0.6",
+            "facecolor": "none",
+            "linewidths": 0.3,
+        }
+        _drop_overridden_aliases(
+            collection_kwargs,
+            kwargs,
+            {
+                "edgecolors": "edgecolor",
+                "facecolors": "facecolor",
+                "linewidth": "linewidths",
+            },
         )
+        collection_kwargs.update(kwargs)
+        fig_obj = PatchCollection(patches, **collection_kwargs)
         ax.add_collection(fig_obj)
         self.outline(ax=ax, title=None)
         if title is not None:

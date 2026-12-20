@@ -1,6 +1,6 @@
 from __future__ import annotations
 import warnings
-from typing import Any, Literal, Protocol, TYPE_CHECKING, Sequence
+from typing import Any, Literal, Protocol, TYPE_CHECKING, Sequence, cast
 
 from matplotlib.colors import Colormap
 from matplotlib.figure import Figure
@@ -83,7 +83,8 @@ class DataArrayPlotter:
         if self.da.ndim == 2:
             if title is not None:
                 ax.set_title(title)
-            return ax.imshow(self.da.values, **kwargs)  # type: ignore
+            ax.imshow(self.da.values, **kwargs)
+            return ax
 
         # if everything else fails, plot histogram
         if title is not None:
@@ -105,7 +106,7 @@ class DataArrayPlotter:
         if ax is None:
             fig, ax = plt.subplots(figsize=figsize)
         else:
-            fig = plt.gcf()
+            fig = cast(Figure, ax.figure)
         return fig, ax
 
     def hist(
@@ -319,7 +320,7 @@ class DataArrayPlotterGrid1D(DataArrayPlotter):
             **kwargs,
         )
         if add_colorbar:
-            fig.colorbar(pos, label=label or self._label_txt())
+            fig.colorbar(pos, ax=ax, label=label or self._label_txt())
         ax.set_xlabel(self.da.geometry.dims[0])
         ax.set_ylabel("time")
         return ax
@@ -430,7 +431,7 @@ class DataArrayPlotterGrid2D(DataArrayPlotter):
 
         pos = ax.contourf(x, y, da.values, **kwargs)
         if add_colorbar:
-            fig.colorbar(pos, label=label, pad=0.01)
+            fig.colorbar(pos, ax=ax, label=label, pad=0.01)
         self._set_aspect_and_labels(ax, self.da.geometry)
         if title is not None:
             ax.set_title(title)
@@ -465,7 +466,7 @@ class DataArrayPlotterGrid2D(DataArrayPlotter):
 
         pos = ax.pcolormesh(xn, yn, da.values, **kwargs)
         if add_colorbar:
-            fig.colorbar(pos, label=label, pad=0.01)
+            fig.colorbar(pos, ax=ax, label=label, pad=0.01)
         self._set_aspect_and_labels(ax, self.da.geometry)
         if title is not None:
             ax.set_title(title)
@@ -670,7 +671,7 @@ class DataArrayPlotterFM(DataArrayPlotter):
         ax: Axes | None = None,
         *,
         figsize: tuple[float, float] | None = None,
-        title: str | None = None,
+        title: str | None = "Mesh",
         **kwargs: Any,
     ) -> Axes:
         """Plot mesh only.
@@ -686,19 +687,14 @@ class DataArrayPlotterFM(DataArrayPlotter):
         geom = self.da.geometry
         if geom.is_layered:
             geom = geom.to_2d_geometry()
-        return geom.plot.mesh(
-            ax=ax,
-            figsize=figsize,
-            title=title if title is not None else "Mesh",
-            **kwargs,
-        )
+        return geom.plot.mesh(ax=ax, figsize=figsize, title=title, **kwargs)
 
     def outline(
         self,
         ax: Axes | None = None,
         *,
         figsize: tuple[float, float] | None = None,
-        title: str | None = None,
+        title: str | None = "Outline",
         **kwargs: Any,
     ) -> Axes:
         """Plot domain outline.
@@ -714,12 +710,7 @@ class DataArrayPlotterFM(DataArrayPlotter):
         geom = self.da.geometry
         if geom.is_layered:
             geom = geom.to_2d_geometry()
-        return geom.plot.outline(
-            ax=ax,
-            figsize=figsize,
-            title=title if title is not None else "Outline",
-            **kwargs,
-        )
+        return geom.plot.outline(ax=ax, figsize=figsize, title=title, **kwargs)
 
     def _plot_FM_map(
         self,
@@ -760,7 +751,7 @@ class DataArrayPlotterFM(DataArrayPlotter):
             geometry=da.geometry,
             z=da.values,
             ax=ax,
-            plot_type=plot_type,
+            plot_kind=plot_type,
             title=title,
             label=label,
             add_colorbar=add_colorbar,
@@ -875,7 +866,7 @@ class DataArrayPlotterFMVerticalColumn(DataArrayPlotter):
             **kwargs,
         )
         if add_colorbar:
-            fig.colorbar(pos, label=label or self._label_txt())
+            fig.colorbar(pos, ax=ax, label=label or self._label_txt())
         ax.set_xlabel("time")
         fig.autofmt_xdate()
         ax.set_ylabel("z (static)")
@@ -1243,7 +1234,7 @@ class DatasetPlotter:
         if ax is None:
             fig, ax = plt.subplots(figsize=figsize)
         else:
-            fig = plt.gcf()
+            fig = cast(Figure, ax.figure)
         return fig, ax
 
     def scatter(
@@ -1307,7 +1298,6 @@ class DatasetPlotter:
 
 
 __all__ = [
-    "Plotter",
     "DataArrayPlotter",
     "DataArrayPlotterGrid1D",
     "DataArrayPlotterGrid2D",

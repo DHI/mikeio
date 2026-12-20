@@ -1,7 +1,6 @@
 from ._dataarray import DataArray
 from ._dataset import Dataset, from_pandas, from_polars
 from ._data_plot import (
-    Plotter,
     DataArrayPlotter,
     DataArrayPlotterGrid1D,
     DataArrayPlotterGrid2D,
@@ -19,7 +18,6 @@ __all__ = [
     "Dataset",
     "from_pandas",
     "from_polars",
-    "Plotter",
     "DataArrayPlotter",
     "DataArrayPlotterGrid1D",
     "DataArrayPlotterGrid2D",

@@ -169,7 +169,7 @@ def plot_2dspectrum(
     # ax.set_xticks(dfs.directions, minor=True);
 
     if add_colorbar:
-        cbar = fig.colorbar(colorax)
+        cbar = fig.colorbar(colorax, ax=ax)
         if label is None:
             label = "Energy Density [m*m/Hz/deg]"
         cbar.set_label(label, rotation=270)

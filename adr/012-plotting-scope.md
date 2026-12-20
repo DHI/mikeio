@@ -63,7 +63,7 @@ Added in 3.5:
 
 Changed in 4.0 without deprecation, since nothing raises a warning:
 
-- arguments after `ax` become keyword-only;
+- arguments after `ax` become keyword-only (including `DatasetPlotter.__call__`, which takes `figsize` keyword-only);
 - `GeometryFMPlotter.mesh` and `.outline` take `ax` first, like every other method;
 - the hard-coded compass gridlines and the `::2` tick stride in polar spectrum plots are dropped.
 

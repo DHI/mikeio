@@ -20,7 +20,7 @@ layers =
     spatial
     _options
     eum
-    exceptions : _path : _interpolation : _spectral : _time : _deprecation : _version
+    exceptions : _path : _interpolation : _spectral : _time : _version
 ignore_imports =
     # Dataset.to_dfs() dispatches on the output suffix and so has to reach
     # down into the writers of every format, including ones above it in the
@@ -136,7 +136,6 @@ source_modules =
     mikeio._interpolation
     mikeio._spectral
     mikeio._path
-    mikeio._deprecation
     mikeio.exceptions
 forbidden_modules = mikecore
 # dataset reaches mikecore through spatial and eum; only the direct import is checked.
@@ -155,7 +154,6 @@ source_modules =
     mikeio._time
     mikeio._interpolation
     mikeio._path
-    mikeio._deprecation
     mikeio.exceptions
 forbidden_modules = matplotlib
 # The file modules reach matplotlib through dataset; only the direct import is checked.
