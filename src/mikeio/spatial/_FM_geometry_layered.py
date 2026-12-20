@@ -128,7 +128,7 @@ class _Layering:
         # numpy integers too: n_layers and layer_ids are numpy integers
         if not _is_integer(layers):
             raise TypeError(_layers_type_error(layers))
-        layer = int(layers)
+        layer = int(layers)  # type: ignore[arg-type]
         if layer < (-n_lay) or layer >= n_lay:
             raise Exception(
                 f"Layer {layer!r} not allowed; must be between -{n_lay} and {n_lay - 1}"
@@ -1146,7 +1146,9 @@ class GeometryFMVerticalProfilePlotter:
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         import matplotlib.pyplot as plt
@@ -1156,9 +1158,19 @@ class GeometryFMVerticalProfilePlotter:
         x = self.g.node_coordinates[:, 0]
         y = self.g.node_coordinates[:, 1]
         ax.plot(x, y, **kwargs)
+        if title is not None:
+            ax.set_title(title)
         return ax
 
-    def mesh(self, title: str = "Mesh", edge_color: str = "0.5", **kwargs: Any) -> Axes:
+    def mesh(
+        self,
+        ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = "Mesh",
+        edge_color: str = "0.5",
+        **kwargs: Any,
+    ) -> Axes:
         """Plot the mesh of the vertical profile."""
         v = np.full_like(self.g.element_coordinates[:, 0], np.nan)
         return _plot_vertical_profile(
@@ -1166,6 +1178,8 @@ class GeometryFMVerticalProfilePlotter:
             element_table=self.g.element_table,
             values=v,
             is_geo=self.g.is_geo,
+            ax=ax,
+            figsize=figsize,
             title=title,
             add_colorbar=False,
             edge_color=edge_color,

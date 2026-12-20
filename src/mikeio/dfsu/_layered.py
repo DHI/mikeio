@@ -29,7 +29,6 @@ from ..spatial import (
     GeometryPoint3D,
 )
 from ..spatial._FM_geometry import Area
-from ..spatial._FM_plot import _plot_vertical_profile
 from ._dfsu import (
     _get_dfsu_info,
     _validate_elements_and_geometry_sel,
@@ -39,9 +38,6 @@ from ._dfsu import (
 )
 
 if TYPE_CHECKING:
-    from matplotlib.axes import Axes
-    from matplotlib.colors import Colormap
-
     from ..spatial._FM_geometry_layered import Layer
 
 
@@ -515,47 +511,6 @@ class Dfsu2DV(DfsuLayered):
         """Flexible Mesh Geometry of the 2d vertical profile."""
         assert isinstance(self._geometry, GeometryFMVerticalProfile)
         return self._geometry
-
-    def plot_vertical_profile(
-        self,
-        values: np.ndarray | DataArray,
-        cmin: float | None = None,
-        cmax: float | None = None,
-        label: str = "",
-        title: str | None = None,
-        cmap: str | Colormap | None = None,
-        ax: Axes | None = None,
-        figsize: tuple[float, float] | None = None,
-        **kwargs: Any,
-    ) -> Axes:
-        """Plot a vertical profile (deprecated, use DataArray.plot() instead)."""
-        # deprecated, remove in v4.0
-        import warnings
-
-        warnings.warn(
-            "Dfsu2DV.plot_vertical_profile is deprecated Use DataArray.plot() instead.",
-            FutureWarning,
-        )
-
-        if isinstance(values, DataArray):
-            values = values.to_numpy()
-
-        g = self.geometry
-        return _plot_vertical_profile(
-            node_coordinates=g.node_coordinates,
-            element_table=g.element_table,
-            values=values,
-            zn=None,
-            is_geo=g.is_geo,
-            vmin=cmin,
-            vmax=cmax,
-            label=label,
-            title=title,
-            cmap=cmap,
-            figsize=figsize,
-            ax=ax,
-            **kwargs,
-        )
 
 
 class Dfsu3D(DfsuLayered):

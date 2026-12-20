@@ -13,7 +13,6 @@ from matplotlib.tri import Triangulation
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from .._deprecation import _warn_deprecated
 from ._distance import relative_cumulative_distance
 
 if TYPE_CHECKING:
@@ -89,11 +88,10 @@ def _plot_map(
     ] = "patch",
     title: str | None = None,
     label: str | None = None,
-    cmap: Colormap | None = None,
+    cmap: Colormap | str | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     levels: int | Sequence[float] | None = None,
-    n_refinements: int | None = None,
     show_mesh: bool = False,
     show_outline: bool = True,
     figsize: tuple[float, float] | None = None,
@@ -115,14 +113,6 @@ def _plot_map(
     if plot_type not in VALID_PLOT_TYPES:
         ok_list = ", ".join(VALID_PLOT_TYPES)
         raise Exception(f"plot_type {plot_type} unknown! ({ok_list})")
-
-    if n_refinements is not None:
-        _warn_deprecated(
-            "n_refinements is deprecated and will be removed in MIKE IO 4.0 "
-            "(see https://github.com/DHI/mikeio/issues/1106)."
-        )
-    else:
-        n_refinements = 0
 
     cmap = cmap or matplotlib.colormaps["viridis"]
 
@@ -178,8 +168,7 @@ def _plot_map(
         mesh_linewidth = 0.0
         if show_mesh and _is_tri_only(element_table):
             mesh_linewidth = 0.4
-            n_refinements = 0
-        triang, zn = _get_tris(nc, element_table, ec, z, n_refinements)
+        triang, zn = _get_tris(nc, element_table, ec, z)
 
         if plot_type == "shaded":
             ax.triplot(triang, lw=mesh_linewidth, color=MESH_COL)
@@ -344,7 +333,6 @@ def _get_tris(
     element_table: np.ndarray,
     ec: np.ndarray,
     z: np.ndarray,
-    n_refinements: int,
 ) -> tuple[Triangulation, np.ndarray]:
     import matplotlib.tri as tri
 
@@ -352,11 +340,6 @@ def _get_tris(
     triang = tri.Triangulation(nc[:, 0], nc[:, 1], elem_table)
 
     zn = _get_node_centered_data(nc, elem_table, ec, z)
-
-    if n_refinements > 0:
-        # TODO: refinements doesn't seem to work for 3d files?
-        refiner = tri.UniformTriRefiner(triang)
-        triang, zn = refiner.refine_field(zn, subdiv=n_refinements)
 
     return triang, zn
 
@@ -547,14 +530,13 @@ def _plot_vertical_profile(
     is_geo: bool = False,
     vmin: float | None = None,
     vmax: float | None = None,
-    cmin: float | None = None,
-    cmax: float | None = None,
     label: str = "",
     add_colorbar: bool = True,
     title: str | None = None,
     cmap: str | Colormap | None = None,
     ax: Axes | None = None,
     figsize: tuple[float, float] | None = None,
+    edge_color: str | None = None,
     **kwargs: Any,
 ) -> Axes:
     import matplotlib.pyplot as plt
@@ -568,9 +550,6 @@ def _plot_vertical_profile(
 
     # plot in existing or new axes?
     if ax is None:
-        figsize = None
-        if "figsize" in kwargs:
-            figsize = kwargs["figsize"]
         _, ax = plt.subplots(figsize=figsize)
 
     sz = np.c_[s_coordinate, z_coordinate]
@@ -578,15 +557,11 @@ def _plot_vertical_profile(
 
     if cmap is None:
         cmap = "jet"
-    pc = PolyCollection(verts, cmap=cmap)
+    try:
+        pc = PolyCollection(verts, cmap=cmap, **kwargs)
+    except AttributeError as err:
+        raise TypeError(str(err)) from err
 
-    if cmin is not None or cmax is not None:
-        _warn_deprecated(
-            "cmin and cmax are deprecated and will be removed in MIKE IO 4.0. "
-            "Use vmin and vmax instead."
-        )
-        vmin = cmin if vmin is None else vmin
-        vmax = cmax if vmax is None else vmax
     if vmin is None:
         vmin = np.nanmin(values)
     if vmax is None:
@@ -597,11 +572,7 @@ def _plot_vertical_profile(
         plt.colorbar(pc, ax=ax, label=label, orientation="vertical")
     pc.set_array(values)
 
-    if "edge_color" in kwargs:
-        edge_color = kwargs["edge_color"]
-    else:
-        edge_color = None
-    pc.set_edgecolor(edge_color)
+    pc.set_edgecolor(edge_color)  # type: ignore[arg-type]
 
     ax.add_collection(pc)
     ax.autoscale()

@@ -39,8 +39,10 @@ from .._path import normalize_output_path
 
 if TYPE_CHECKING:
     from ._FM_geometry_layered import GeometryFM3D
-    from matplotlib.axes import Axes
     from numpy.typing import ArrayLike
+
+from matplotlib.axes import Axes
+from matplotlib.colors import Colormap
 
 
 class SupportsGeoInterface(Protocol):
@@ -78,22 +80,49 @@ class GeometryFMPlotter:
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot bathymetry as coloured patches."""
         ax = self._get_ax(ax, figsize)
-        if kwargs.get("plot_type") is not None:
-            from .._deprecation import _warn_plot_type
-
-            _warn_plot_type(kwargs["plot_type"])
-        kwargs["plot_type"] = kwargs.get("plot_type") or "patch"
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "patch",
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     def contour(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot bathymetry as contour lines.
@@ -106,13 +135,34 @@ class GeometryFMPlotter:
 
         """
         ax = self._get_ax(ax, figsize)
-        kwargs["plot_type"] = "contour"
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "contour",
+            title=title,
+            label=label,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     def contourf(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot bathymetry as filled contours.
@@ -125,8 +175,20 @@ class GeometryFMPlotter:
 
         """
         ax = self._get_ax(ax, figsize)
-        kwargs["plot_type"] = "contourf"
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "contourf",
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     @staticmethod
     def _get_ax(
@@ -139,24 +201,48 @@ class GeometryFMPlotter:
             _, ax = plt.subplots(figsize=figsize)
         return ax
 
-    def _plot_FM_map(self, ax: Axes, **kwargs: Any) -> Axes:
-        if "title" not in kwargs:
-            kwargs["title"] = "Bathymetry"
-
-        plot_type = kwargs.pop("plot_type")
+    def _plot_FM_map(
+        self,
+        ax: Axes,
+        plot_type: Literal["patch", "contour", "contourf"],
+        *,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
+        if title is None:
+            title = "Bathymetry"
 
         return _plot_map(
             geometry=self.g,
             plot_type=plot_type,
             ax=ax,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
             **kwargs,
         )
 
     def mesh(
         self,
-        title: str = "Mesh",
-        figsize: tuple[float, float] | None = None,
         ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = "Mesh",
+        **kwargs: Any,
     ) -> Axes:
         """Plot mesh only.
 
@@ -176,11 +262,16 @@ class GeometryFMPlotter:
 
         patches = _to_polygons(self.g.node_coordinates, self.g.element_table)
         fig_obj = PatchCollection(
-            patches, edgecolor="0.6", facecolor="none", linewidths=0.3
+            patches,
+            edgecolor="0.6",
+            facecolor="none",
+            linewidths=0.3,
+            **kwargs,
         )
         ax.add_collection(fig_obj)
-        self.outline(ax=ax)
-        ax.set_title(title)
+        self.outline(ax=ax, title=None)
+        if title is not None:
+            ax.set_title(title)
         ax = self._set_plot_limits(ax)
         xlabel, ylabel = self.g._axis_labels
         ax.set_xlabel(xlabel)
@@ -189,9 +280,11 @@ class GeometryFMPlotter:
 
     def outline(
         self,
-        title: str = "Outline",
-        figsize: tuple[float, float] | None = None,
         ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = "Outline",
+        **kwargs: Any,
     ) -> Axes:
         """Plot domain outline.
 
@@ -205,12 +298,12 @@ class GeometryFMPlotter:
         ax = self._get_ax(ax=ax, figsize=figsize)
         ax.set_aspect(self.g._plot_aspect)
 
-        linwid = 1.2
-        out_col = "0.4"
+        kwargs.setdefault("color", "0.4")
+        kwargs.setdefault("linewidth", 1.2)
         for exterior in self.g.boundary_polygons.exteriors:
-            ax.plot(*exterior.xy.T, color=out_col, linewidth=linwid)
+            ax.plot(*exterior.xy.T, **kwargs)
         for interior in self.g.boundary_polygons.interiors:
-            ax.plot(*interior.xy.T, color=out_col, linewidth=linwid)
+            ax.plot(*interior.xy.T, **kwargs)
         if title is not None:
             ax.set_title(title)
         ax = self._set_plot_limits(ax)
@@ -218,9 +311,12 @@ class GeometryFMPlotter:
 
     def boundary_nodes(
         self,
+        ax: Axes | None = None,
+        *,
         boundary_names: Sequence[str] | None = None,
         figsize: tuple[float, float] | None = None,
-        ax: Axes | None = None,
+        title: str | None = "Boundary nodes",
+        **kwargs: Any,
     ) -> Axes:
         """Plot mesh boundary nodes and their code values.
 
@@ -231,8 +327,6 @@ class GeometryFMPlotter:
         ```
 
         """
-        import matplotlib.pyplot as plt
-
         ax = self._get_ax(ax=ax, figsize=figsize)
         ax.set_aspect(self.g._plot_aspect)
 
@@ -255,10 +349,11 @@ class GeometryFMPlotter:
                 label = f"Code {code}"
             else:
                 label = user_defined_labels[code]
-            plt.plot(xn, yn, ".", label=label)
+            ax.plot(xn, yn, ".", label=label, **kwargs)
 
-        plt.legend()
-        plt.title("Boundary nodes")
+        ax.legend()
+        if title is not None:
+            ax.set_title(title)
         ax = self._set_plot_limits(ax)
         return ax
 

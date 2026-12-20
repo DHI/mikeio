@@ -432,12 +432,12 @@ def test_plot_spectrum(dfsu_pt: DfsuSpectral) -> None:
     da = ds[0]
     da.plot(levels=3, add_colorbar=False)
     da.plot(levels=3, vmin=0, cmap="Greys")
-    with pytest.warns(FutureWarning, match="no replacement"):
+    with pytest.raises(TypeError):
         da.plot(title="pt", plot_type="shaded")
     da.plot.contour(r_as_periods=False)
-    with pytest.warns(FutureWarning, match="rmin"):
+    with pytest.raises(TypeError):
         da.plot(rmin=0.05)
-    with pytest.warns(FutureWarning, match="rmax"):
+    with pytest.raises(TypeError):
         da.plot(rmax=8)
     plt.close("all")
 

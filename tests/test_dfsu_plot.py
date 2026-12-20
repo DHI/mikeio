@@ -32,10 +32,10 @@ def test_plot_dfsu_contour_mixedmesh() -> None:
     assert True
 
 
-def test_plot_dfsu_n_refinements() -> None:
+def test_plot_dfsu_n_refinements_removed() -> None:
     dfs = mikeio.open("tests/testdata/FakeLake.dfsu")
     geometry = dfs.geometry
-    with pytest.warns(FutureWarning, match="n_refinements"):
+    with pytest.raises(TypeError):
         geometry.plot.contourf(levels=None, n_refinements=1)
 
 
@@ -70,16 +70,13 @@ def test_plot_mesh_outline() -> None:
     msh.plot.outline()
 
 
-@pytest.mark.parametrize(
-    "plot_type, method",
-    [("patch", "pcolormesh"), ("contourf", "contourf"), ("outline_only", "outline")],
-)
-def test_plot_type_is_deprecated(plot_type: str, method: str) -> None:
+@pytest.mark.parametrize("plot_type", ["patch", "contourf", "outline_only"])
+def test_plot_type_is_removed(plot_type: str) -> None:
     msh = Mesh("tests/testdata/odense_rough.mesh")
-    with pytest.warns(FutureWarning, match=rf"\.plot\.{method}\(\)"):
+    with pytest.raises(TypeError):
         msh.plot(plot_type=plot_type)
     da = mikeio.read("tests/testdata/HD2D.dfsu", time=0)["Surface elevation"]
-    with pytest.warns(FutureWarning, match="plot_type"):
+    with pytest.raises(TypeError):
         da.plot(plot_type=plot_type)
 
 
@@ -95,13 +92,13 @@ def test_plot_mesh_ax() -> None:
 def test_plot_mesh_boundary_nodes() -> None:
     msh = Mesh("tests/testdata/odense_rough.mesh")
     msh.plot.boundary_nodes()
-    msh.plot.boundary_nodes(["Land", "Sea"])
+    msh.plot.boundary_nodes(boundary_names=["Land", "Sea"])
     assert True
 
 
-def test_plot_invalid() -> None:
+def test_plot_invalid_keyword() -> None:
     msh = Mesh("tests/testdata/odense_rough.mesh")
-    with pytest.warns(FutureWarning), pytest.raises(Exception):
+    with pytest.raises(TypeError):
         msh.plot(plot_type="invalid")
 
 
@@ -196,7 +193,5 @@ def test_plot_point_spectrum() -> None:
     # 2d spectra
     da_pt = mikeio.read("tests/testdata/spectra/pt_spectra.dfsu")[0]
     da_pt.plot.pcolormesh()
-    with pytest.warns(FutureWarning, match="pcolormesh"):
-        da_pt.plot.patch()
     da_pt.plot.contour()
     da_pt.plot.contourf()

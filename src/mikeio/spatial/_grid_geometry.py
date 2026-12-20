@@ -21,8 +21,9 @@ from ._geometry import (
 
 from .._interpolation import Interpolant
 
+from matplotlib.axes import Axes
+
 if TYPE_CHECKING:
-    from matplotlib.axes import Axes
     from ..spatial import GeometryFM2D
     from numpy.typing import ArrayLike
 
@@ -310,12 +311,14 @@ class Grid2DPlotter:
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> Axes:
         """Plot bathymetry as coloured patches."""
         ax = self._get_ax(ax, figsize)
-        return self._plot_grid(ax, **kwargs)
+        return self._plot_grid(ax, title=title, **kwargs)
 
     @staticmethod
     def _get_ax(
@@ -353,9 +356,10 @@ class Grid2DPlotter:
 
     def outline(
         self,
-        title: str = "Outline",
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = "Outline",
         color: str = "0.4",
         linewidth: float = 1.2,
         **kwargs: Any,

@@ -221,17 +221,12 @@ def test_transect_plot(vslice: Dfsu2DV) -> None:
     da.plot()
     ax = da.plot(vmin=0, vmax=1)
     assert ax.collections[0].get_clim() == (0, 1)
-    with pytest.warns(FutureWarning, match="cmin and cmax"):
-        ax = da.plot(cmin=0, cmax=1)
-    assert ax.collections[0].get_clim() == (0, 1)
+    with pytest.raises(TypeError):
+        da.plot(cmin=0, cmax=1)
     da.plot(label="l", title="t", add_colorbar=False)
     da.plot(cmap="Blues", edge_color="0.9")
 
-    # deprecated remove in 3.1
-    vals = da.isel(time=0).to_numpy()
-
-    with pytest.warns(FutureWarning):
-        vslice.plot_vertical_profile(vals, label="l", figsize=(3, 3))
+    assert not hasattr(vslice, "plot_vertical_profile")
 
     plt.close("all")
 

@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from typing import Literal
 import numpy as np
 
-from ._deprecation import _warn_deprecated
 from matplotlib.axes import Axes
 from matplotlib.projections.polar import PolarAxes
 
@@ -19,11 +18,10 @@ def plot_2dspectrum(
     vmin: float | None = 1e-5,
     vmax: float | None = None,
     r_as_periods: bool = True,
-    rmin: float | None = None,
-    rmax: float | None = None,
     levels: int | Sequence[float] | None = None,
     figsize: tuple[float, float] = (7, 7),
     add_colorbar: bool = True,
+    ax: Axes | None = None,
 ) -> Axes:
     """Plot spectrum in polar coordinates.
 
@@ -50,10 +48,6 @@ def plot_2dspectrum(
         upper bound of values to be shown on plot, default:None
     r_as_periods: bool, optional
         show radial axis as periods instead of frequency, default: True
-    rmin: float, optional
-        Deprecated, use ``ax.set_rmin()`` on the returned Axes.
-    rmax: float, optional
-        Deprecated, use ``ax.set_rmax()`` on the returned Axes.
     levels: int, list(float), optional
         for contour plots: how many levels, default:10
         or a list of discrete levels e.g. [0.03, 0.04, 0.05]
@@ -61,6 +55,8 @@ def plot_2dspectrum(
         specify size of figure, default (7, 7)
     add_colorbar: bool, optional
         Add colorbar to plot, default True
+    ax: matplotlib.axes, optional
+        Polar axes to plot on, otherwise a new figure is created
 
     Returns
     -------
@@ -82,8 +78,13 @@ def plot_2dspectrum(
         freq = 1.0 / np.flip(freq)
         spectrum = np.fliplr(spectrum)
 
-    fig = plt.figure(figsize=figsize)
-    ax = plt.subplot(111, polar=True)  # type: ignore
+    if ax is None:
+        fig = plt.figure(figsize=figsize)
+        ax = plt.subplot(111, polar=True)  # type: ignore
+    else:
+        if not isinstance(ax, PolarAxes):
+            raise ValueError("ax must be a polar axes for a spectrum plot")
+        fig = ax.figure  # type: ignore[assignment]
     assert isinstance(ax, PolarAxes)
     ax.set_theta_direction(-1)
     ax.set_theta_zero_location("N")
@@ -156,12 +157,6 @@ def plot_2dspectrum(
             f"plot_type '{plot_type}' not supported (contour, contourf, patch, shaded)"
         )
 
-    # TODO: optional
-    ax.set_thetagrids(  # type: ignore
-        [0.0, 45, 90.0, 135, 180.0, 225, 270.0, 315],
-        labels=["N", "N-E", "E", "S-E", "S", "S-W", "W", "N-W"],
-    )
-
     # if r_axis_as_periods:
     #     Ts = [8, 6, 5, 4, 3.5, 3, 2.5, 2]
     #     ax.set_rgrids(
@@ -172,19 +167,6 @@ def plot_2dspectrum(
 
     # ax.grid(True, which='minor', axis='both', linestyle='-', color='0.8')
     # ax.set_xticks(dfs.directions, minor=True);
-
-    if rmin is not None:
-        _warn_deprecated(
-            "rmin is deprecated and will be removed in MIKE IO 4.0. "
-            "Use ax.set_rmin() on the returned Axes instead."
-        )
-        ax.set_rmin(rmin)  # type: ignore
-    if rmax is not None:
-        _warn_deprecated(
-            "rmax is deprecated and will be removed in MIKE IO 4.0. "
-            "Use ax.set_rmax() on the returned Axes instead."
-        )
-        ax.set_rmax(rmax)  # type: ignore
 
     if add_colorbar:
         cbar = fig.colorbar(colorax)

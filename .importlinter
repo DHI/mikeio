@@ -107,7 +107,6 @@ ignore_imports =
     mikeio.dfsu._layered -> mikeio.spatial._FM_geometry
     # Flexible mesh plotting functions are shared with the geometry plotters.
     mikeio.dataset._data_plot -> mikeio.spatial._FM_plot
-    mikeio.dfsu._layered -> mikeio.spatial._FM_plot
     mikeio.dfsu._dfsu -> mikeio.spatial._distance
 broken_contract_guidance =
     Import the name from mikeio.spatial. If it is not exported there, export it or move the code; do not add to ignore_imports. See adr/013-subpackage-boundaries.md.

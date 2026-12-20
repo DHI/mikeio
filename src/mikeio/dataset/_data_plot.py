@@ -1,13 +1,13 @@
 from __future__ import annotations
 import warnings
-from typing import Any, TYPE_CHECKING, Sequence
+from typing import Any, Literal, Protocol, TYPE_CHECKING, Sequence
 
+from matplotlib.colors import Colormap
 from matplotlib.figure import Figure
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 
-from .._deprecation import _warn_deprecated, _warn_plot_type
 from ..spatial._FM_plot import _plot_map, _plot_vertical_profile
 
 from .._spectral import plot_2dspectrum, calc_Hm0_from_spectrum
@@ -16,6 +16,26 @@ from ..spatial import GeometryUndefined, Grid1D, GeometryFM2D
 
 if TYPE_CHECKING:
     from ..dataset import DataArray, Dataset
+
+
+class Plotter(Protocol):
+    """Common call interface of every DataArray plotter.
+
+    Geometry-specific plotting methods are reached through ``__getattr__`` so
+    they remain dynamically typed.
+    """
+
+    def __call__(
+        self,
+        ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        **kwargs: Any,
+    ) -> Axes: ...
+
+    def __getattr__(self, name: str) -> Any: ...
 
 
 class DataArrayPlotter:
@@ -27,7 +47,9 @@ class DataArrayPlotter:
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot DataArray according to geometry.
@@ -52,14 +74,20 @@ class DataArrayPlotter:
 
         if self.da.ndim == 1:
             if "time" in self.da.dims:
-                return self._timeseries(self.da.values, fig, ax, **kwargs)
+                return self._timeseries(self.da.values, fig, ax, title=title, **kwargs)
             else:
-                return self._line_not_timeseries(self.da.values, ax, **kwargs)
+                return self._line_not_timeseries(
+                    self.da.values, ax, title=title, **kwargs
+                )
 
         if self.da.ndim == 2:
+            if title is not None:
+                ax.set_title(title)
             return ax.imshow(self.da.values, **kwargs)  # type: ignore
 
         # if everything else fails, plot histogram
+        if title is not None:
+            ax.set_title(title)
         return self._hist(ax, **kwargs)
 
     @staticmethod
@@ -82,8 +110,9 @@ class DataArrayPlotter:
 
     def hist(
         self,
-        bins: int | str | Sequence[float] | None = None,
         ax: Axes | None = None,
+        *,
+        bins: int | str | Sequence[float] | None = None,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         **kwargs: Any,
@@ -122,29 +151,42 @@ class DataArrayPlotter:
             ax.set_title(title)
         return self._hist(ax, bins=bins, **kwargs)
 
-    def _hist(self, ax: Axes, **kwargs: Any) -> Any:
-        result = ax.hist(self.da.values.ravel(), **kwargs)
+    def _hist(
+        self,
+        ax: Axes,
+        bins: int | str | Sequence[float] | None = None,
+        **kwargs: Any,
+    ) -> Axes:
+        if bins is not None:
+            kwargs["bins"] = bins
+        ax.hist(self.da.values.ravel(), **kwargs)
         ax.set_xlabel(self._label_txt())
-        return result
+        return ax
 
     def line(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as lines (timeseries if time is present)."""
         fig, ax = self._get_fig_ax(ax, figsize)
         if "time" in self.da.dims:
-            return self._timeseries(self.da.values, fig, ax, **kwargs)
+            return self._timeseries(self.da.values, fig, ax, title=title, **kwargs)
         else:
-            return self._line_not_timeseries(self.da.values, ax, **kwargs)
+            return self._line_not_timeseries(self.da.values, ax, title=title, **kwargs)
 
     def _timeseries(
-        self, values: np.ndarray, fig: Figure, ax: Axes, **kwargs: Any
+        self,
+        values: np.ndarray,
+        fig: Figure,
+        ax: Axes,
+        title: str | None = None,
+        **kwargs: Any,
     ) -> Axes:
-        if "title" in kwargs:
-            title = kwargs.pop("title")
+        if title is not None:
             ax.set_title(title)
         ax.plot(self.da.time, values, **kwargs)
         ax.set_xlabel("time")
@@ -152,8 +194,15 @@ class DataArrayPlotter:
         ax.set_ylabel(self._label_txt())
         return ax
 
-    def _line_not_timeseries(self, values: np.ndarray, ax: Axes, **kwargs: Any) -> Axes:
-        title = kwargs.pop("title") if "title" in kwargs else f"{self.da.time[0]}"
+    def _line_not_timeseries(
+        self,
+        values: np.ndarray,
+        ax: Axes,
+        title: str | None = None,
+        **kwargs: Any,
+    ) -> Axes:
+        if title is None:
+            title = f"{self.da.time[0]}"
         ax.set_title(title)
         ax.plot(values, **kwargs)
         ax.set_xlabel(self.da.dims[0])
@@ -184,41 +233,49 @@ class DataArrayPlotterGrid1D(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         _, ax = self._get_fig_ax(ax, figsize)
         if self.da.n_timesteps == 1:
-            return self.line(ax, **kwargs)
+            return self.line(ax, title=title, **kwargs)
         else:
-            return self.pcolormesh(ax, **kwargs)
+            return self.pcolormesh(ax, title=title, **kwargs)
 
     def line(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot as spatial lines."""
         _, ax = self._get_fig_ax(ax, figsize)
-        return self._lines(ax, **kwargs)
+        return self._lines(ax, title=title, **kwargs)
 
     def timeseries(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot as timeseries."""
         if self.da.n_timesteps == 1:
             raise ValueError("Not possible with single timestep DataArray")
         fig, ax = self._get_fig_ax(ax, figsize)
-        return super()._timeseries(self.da.values, fig, ax, **kwargs)
+        return super()._timeseries(self.da.values, fig, ax, title=title, **kwargs)
 
     def imshow(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         label: str | None = None,
         add_colorbar: bool = True,
         **kwargs: Any,
@@ -229,6 +286,8 @@ class DataArrayPlotterGrid1D(DataArrayPlotter):
                 "Not possible without time axis. DataArray only has 1 dimension."
             )
         fig, ax = self._get_fig_ax(ax, figsize)
+        if title is not None:
+            ax.set_title(title)
         pos = ax.imshow(self.da.values, **kwargs)
         if add_colorbar:
             fig.colorbar(pos, ax=ax, label=label or self._label_txt())
@@ -237,6 +296,7 @@ class DataArrayPlotterGrid1D(DataArrayPlotter):
     def pcolormesh(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         label: str | None = None,
@@ -294,14 +354,26 @@ class DataArrayPlotterGrid2D(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
         **kwargs: Any,
     ) -> Axes:
-        return self.pcolormesh(ax, figsize, **kwargs)
+        return self.pcolormesh(
+            ax,
+            figsize=figsize,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            **kwargs,
+        )
 
     def contour(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         **kwargs: Any,
@@ -332,6 +404,7 @@ class DataArrayPlotterGrid2D(DataArrayPlotter):
     def contourf(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         label: str | None = None,
@@ -366,6 +439,7 @@ class DataArrayPlotterGrid2D(DataArrayPlotter):
     def pcolormesh(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         label: str | None = None,
@@ -437,19 +511,50 @@ class DataArrayPlotterFM(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as coloured patches, one per element."""
-        if kwargs.get("plot_type") is not None:
-            _warn_plot_type(kwargs["plot_type"])
         ax = self._get_ax(ax, figsize)
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "patch",
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     def pcolormesh(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as coloured patches, one per element.
@@ -463,26 +568,34 @@ class DataArrayPlotterFM(DataArrayPlotter):
 
         """
         ax = self._get_ax(ax, figsize)
-        kwargs["plot_type"] = "patch"
-        return self._plot_FM_map(ax, **kwargs)
-
-    def patch(
-        self,
-        ax: Axes | None = None,
-        figsize: tuple[float, float] | None = None,
-        **kwargs: Any,
-    ) -> Axes:
-        """Plot data as coloured patches (deprecated, use pcolormesh)."""
-        _warn_deprecated(
-            "patch() is deprecated and will be removed in MIKE IO 4.0. "
-            "Use pcolormesh() instead."
+        return self._plot_FM_map(
+            ax,
+            "patch",
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
         )
-        return self.pcolormesh(ax, figsize, **kwargs)
 
     def contour(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as contour lines.
@@ -496,13 +609,34 @@ class DataArrayPlotterFM(DataArrayPlotter):
 
         """
         ax = self._get_ax(ax, figsize)
-        kwargs["plot_type"] = "contour"
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "contour",
+            title=title,
+            label=label,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     def contourf(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as filled contours.
@@ -516,13 +650,27 @@ class DataArrayPlotterFM(DataArrayPlotter):
 
         """
         ax = self._get_ax(ax, figsize)
-        kwargs["plot_type"] = "contourf"
-        return self._plot_FM_map(ax, **kwargs)
+        return self._plot_FM_map(
+            ax,
+            "contourf",
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
+            **kwargs,
+        )
 
     def mesh(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot mesh only.
@@ -538,12 +686,19 @@ class DataArrayPlotterFM(DataArrayPlotter):
         geom = self.da.geometry
         if geom.is_layered:
             geom = geom.to_2d_geometry()
-        return geom.plot.mesh(figsize=figsize, ax=ax, **kwargs)
+        return geom.plot.mesh(
+            ax=ax,
+            figsize=figsize,
+            title=title if title is not None else "Mesh",
+            **kwargs,
+        )
 
     def outline(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         """Plot domain outline.
@@ -559,9 +714,29 @@ class DataArrayPlotterFM(DataArrayPlotter):
         geom = self.da.geometry
         if geom.is_layered:
             geom = geom.to_2d_geometry()
-        return geom.plot.outline(figsize=figsize, ax=ax, **kwargs)
+        return geom.plot.outline(
+            ax=ax,
+            figsize=figsize,
+            title=title if title is not None else "Outline",
+            **kwargs,
+        )
 
-    def _plot_FM_map(self, ax: Axes, **kwargs: Any) -> Axes:
+    def _plot_FM_map(
+        self,
+        ax: Axes,
+        plot_type: Literal["patch", "contour", "contourf"],
+        *,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        cmap: Colormap | str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        levels: int | Sequence[float] | None = None,
+        show_mesh: bool = False,
+        show_outline: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
         da = self.da.isel(time=0) if "time" in self.da.dims else self.da
 
         default_title = f"{self.da.time[0]}"
@@ -576,15 +751,25 @@ class DataArrayPlotterFM(DataArrayPlotter):
             da = da.sel(layers="top")
             default_title = "Surface, " + default_title
 
-        if "label" not in kwargs:
-            kwargs["label"] = self._label_txt()
-        if "title" not in kwargs:
-            kwargs["title"] = default_title
+        if label is None:
+            label = self._label_txt()
+        if title is None:
+            title = default_title
 
         return _plot_map(
             geometry=da.geometry,
             z=da.values,
             ax=ax,
+            plot_type=plot_type,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            levels=levels,
+            show_mesh=show_mesh,
+            show_outline=show_outline,
             **kwargs,
         )
 
@@ -614,34 +799,38 @@ class DataArrayPlotterFMVerticalColumn(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         ax = self._get_ax(ax, figsize)
-        return self.line(ax, **kwargs)
+        return self.line(ax, title=title, **kwargs)
 
     def line(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         extrapolate: bool = True,
         **kwargs: Any,
     ) -> Axes:
         """Plot data as vertical lines."""
         ax = self._get_ax(ax, figsize)
-        return self._line(ax, extrapolate=extrapolate, **kwargs)
+        return self._line(ax, title=title, extrapolate=extrapolate, **kwargs)
 
     def _line(
         self,
         ax: Axes,
         show_legend: bool | None = None,
         extrapolate: bool = True,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         import matplotlib.pyplot as plt
 
-        if "title" in kwargs:
-            title = kwargs.pop("title")
+        if title is not None:
             ax.set_title(title)
 
         if show_legend is None:
@@ -668,6 +857,7 @@ class DataArrayPlotterFMVerticalColumn(DataArrayPlotter):
     def pcolormesh(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         label: str | None = None,
@@ -715,17 +905,35 @@ class DataArrayPlotterFMVerticalProfile(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
         **kwargs: Any,
     ) -> Axes:
         ax = self._get_ax(ax, figsize)
-        return self._plot_transect(ax=ax, **kwargs)
+        return self._plot_transect(
+            ax=ax,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            **kwargs,
+        )
 
-    def _plot_transect(self, **kwargs: Any) -> Axes:
-        if "label" not in kwargs:
-            kwargs["label"] = self._label_txt()
-        if "title" not in kwargs:
-            kwargs["title"] = self.da.time[0]
+    def _plot_transect(
+        self,
+        ax: Axes,
+        *,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
+        if label is None:
+            label = self._label_txt()
+        if title is None:
+            title = self.da.time[0]
         da = self.da.isel(time=0) if "time" in self.da.dims else self.da
         g = da.geometry
         return _plot_vertical_profile(
@@ -734,6 +942,10 @@ class DataArrayPlotterFMVerticalProfile(DataArrayPlotter):
             values=da.values,
             zn=da.z.nodes,
             is_geo=g.is_geo,
+            ax=ax,
+            label=label,
+            title=title,
+            add_colorbar=add_colorbar,
             **kwargs,
         )
 
@@ -744,50 +956,114 @@ class DataArrayPlotterPointSpectrum(DataArrayPlotter):
     def __call__(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        r_as_periods: bool = True,
         **kwargs: Any,
     ) -> Axes:
-        if kwargs.get("plot_type") is not None:
-            _warn_plot_type(kwargs["plot_type"])
         if self.da.geometry.n_frequencies > 0 and self.da.geometry.n_directions > 0:
-            return self._plot_2dspectrum(figsize=figsize, **kwargs)
+            return self._plot_2dspectrum(
+                ax,
+                "contourf",
+                figsize=figsize,
+                title=title,
+                label=label,
+                add_colorbar=add_colorbar,
+                r_as_periods=r_as_periods,
+                **kwargs,
+            )
         elif self.da.geometry.n_frequencies == 0:
-            return self._plot_dirspectrum(ax=ax, figsize=figsize, **kwargs)
+            return self._plot_dirspectrum(ax=ax, figsize=figsize, title=title, **kwargs)
         elif self.da.geometry.n_directions == 0:
-            return self._plot_freqspectrum(ax=ax, figsize=figsize, **kwargs)
+            return self._plot_freqspectrum(
+                ax=ax, figsize=figsize, title=title, **kwargs
+            )
         else:
             raise ValueError("Spectrum could not be plotted")
 
-    def pcolormesh(self, **kwargs: Any) -> Axes:
+    def pcolormesh(
+        self,
+        ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        r_as_periods: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
         """Plot the 2d spectrum as coloured patches."""
-        kwargs["plot_type"] = "patch"
-        return self._plot_2dspectrum(**kwargs)
-
-    def patch(self, **kwargs: Any) -> Axes:
-        """Plot the 2d spectrum as coloured patches (deprecated, use pcolormesh)."""
-        _warn_deprecated(
-            "patch() is deprecated and will be removed in MIKE IO 4.0. "
-            "Use pcolormesh() instead."
+        return self._plot_2dspectrum(
+            ax,
+            "patch",
+            figsize=figsize,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            r_as_periods=r_as_periods,
+            **kwargs,
         )
-        return self.pcolormesh(**kwargs)
 
-    def contour(self, **kwargs: Any) -> Axes:
+    def contour(
+        self,
+        ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        r_as_periods: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
         """Plot the 2d spectrum as contour lines."""
-        kwargs["plot_type"] = "contour"
-        return self._plot_2dspectrum(**kwargs)
+        return self._plot_2dspectrum(
+            ax,
+            "contour",
+            figsize=figsize,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            r_as_periods=r_as_periods,
+            **kwargs,
+        )
 
-    def contourf(self, **kwargs: Any) -> Axes:
+    def contourf(
+        self,
+        ax: Axes | None = None,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        r_as_periods: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
         """Plot the 2d spectrum as filled contours."""
-        kwargs["plot_type"] = "contourf"
-        return self._plot_2dspectrum(**kwargs)
+        return self._plot_2dspectrum(
+            ax,
+            "contourf",
+            figsize=figsize,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            r_as_periods=r_as_periods,
+            **kwargs,
+        )
 
     def _plot_freqspectrum(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
-        ax = self._plot_1dspectrum(self.da.geometry.frequencies, ax, figsize, **kwargs)  # type: ignore
+        ax = self._plot_1dspectrum(  # type: ignore
+            self.da.geometry.frequencies, ax=ax, figsize=figsize, title=title, **kwargs
+        )
         ax.set_xlabel("frequency [Hz]")
         ax.set_ylabel("directionally integrated energy [m*m*s]")
         return ax
@@ -795,21 +1071,25 @@ class DataArrayPlotterPointSpectrum(DataArrayPlotter):
     def _plot_dirspectrum(
         self,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
-        ax = self._plot_1dspectrum(self.da.geometry.directions, ax, figsize, **kwargs)  # type: ignore
+        ax = self._plot_1dspectrum(  # type: ignore
+            self.da.geometry.directions, ax=ax, figsize=figsize, title=title, **kwargs
+        )
         ax.set_xlabel("directions [degrees]")
         ax.set_ylabel("directional spectral energy [m*m*s]")
-        # TODO: consider using matplotlib's default tick locator instead of arbitrary ::2
-        ax.set_xticks(self.da.geometry.directions[::2])  # type: ignore
         return ax
 
     def _plot_1dspectrum(
         self,
         x_values: np.ndarray,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
+        title: str | None = None,
         **kwargs: Any,
     ) -> Axes:
         ax = self._get_ax(ax, figsize)
@@ -820,26 +1100,45 @@ class DataArrayPlotterPointSpectrum(DataArrayPlotter):
         if "marker" not in kwargs:
             kwargs["marker"] = "."
 
-        title = kwargs.pop("title") if "title" in kwargs else self._get_title()
+        if title is None:
+            title = self._get_title()
         ax.set_title(title)
 
         ax.plot(x_values, da.values, **kwargs)
         return ax
 
-    def _plot_2dspectrum(self, **kwargs: Any) -> Axes:
+    def _plot_2dspectrum(
+        self,
+        ax: Axes | None,
+        plot_type: str,
+        *,
+        figsize: tuple[float, float] | None = None,
+        title: str | None = None,
+        label: str | None = None,
+        add_colorbar: bool = True,
+        r_as_periods: bool = True,
+        **kwargs: Any,
+    ) -> Axes:
         da = self.da.isel(time=0) if "time" in self.da.dims else self.da
 
-        if "figsize" not in kwargs or kwargs["figsize"] is None:
-            kwargs["figsize"] = (7, 7)
-        if "label" not in kwargs:
-            kwargs["label"] = self._label_txt()
-        if "title" not in kwargs:
-            kwargs["title"] = self._get_title()
+        if figsize is None:
+            figsize = (7, 7)
+        if label is None:
+            label = self._label_txt()
+        if title is None:
+            title = self._get_title()
 
         return plot_2dspectrum(
             da.values,
             frequencies=self.da.geometry.frequencies,
             directions=self.da.geometry.directions,
+            plot_type=plot_type,
+            ax=ax,
+            figsize=figsize,
+            title=title,
+            label=label,
+            add_colorbar=add_colorbar,
+            r_as_periods=r_as_periods,
             **kwargs,
         )
 
@@ -924,7 +1223,7 @@ class DatasetPlotter:
         self.ds = ds
 
     def __call__(
-        self, figsize: tuple[float, float] | None = None, **kwargs: Any
+        self, *, figsize: tuple[float, float] | None = None, **kwargs: Any
     ) -> Axes:
         """Plot multiple DataArrays as time series (only possible dfs0-type data)."""
         if self.ds.dims == ("time",):
@@ -952,6 +1251,7 @@ class DatasetPlotter:
         x: str | int,
         y: str | int,
         ax: Axes | None = None,
+        *,
         figsize: tuple[float, float] | None = None,
         title: str | None = None,
         **kwargs: Any,
@@ -1007,6 +1307,7 @@ class DatasetPlotter:
 
 
 __all__ = [
+    "Plotter",
     "DataArrayPlotter",
     "DataArrayPlotterGrid1D",
     "DataArrayPlotterGrid2D",

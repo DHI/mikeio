@@ -38,7 +38,7 @@ and returns the matplotlib `Axes`. `add_colorbar` appears only on methods that d
 
 Flexible-mesh maps additionally name `cmap`, `vmin`, `vmax`, `levels`, `show_mesh` and `show_outline`. An FM map is several matplotlib calls (patches or tricontour, colorbar, optional mesh and outline overlays) that have to share one colour normalisation. `PatchCollection` has no `levels` argument, so plain passthrough can't do this. Spectrum plots additionally name `r_as_periods`, which needs knowledge of the spectral geometry.
 
-**Scope of alignment.** Names, argument order and the shared aspect/label code are aligned across the existing plotters (#969). New plotters (for `Grid1D`, `Grid3D`, vertical columns, spectral geometries) and a `Plotter` Protocol are not added. They would grow the API, not streamline it.
+**Scope of alignment.** Names, argument order and the shared aspect/label code are aligned across the existing plotters (#969). New plotters (for `Grid1D`, `Grid3D`, vertical columns, spectral geometries) are not added. They would grow the API, not streamline it. A typing-only `Plotter` Protocol adds no runtime API and is permitted.
 
 **Dependency.** matplotlib remains a required dependency. Making it optional would add an import guard, a code path without matplotlib, and a CI job to test that path.
 
