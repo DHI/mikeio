@@ -1,6 +1,6 @@
 # ADR-009: Item Attribute Access on Dataset
 
-**Status:** Accepted — frozen legacy, deprecation targeted for v4
+**Status:** Superseded by [ADR-015](015-item-selection-by-name.md)
 **Date:** 2026-06
 
 ## Context

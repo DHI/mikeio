@@ -45,8 +45,7 @@ def test_write_read_many_items_dataset_pandas(tmp_path: Path) -> None:
     assert ds.n_items == n_items
 
     # skip dataset, read directly to dataframe
-    dfs = mikeio.Dfs0(filename=filename)
-    df = dfs.to_dataframe()
+    df = mikeio.read(filename).to_dataframe()
 
     assert len(df) == nt
     assert len(df.columns) == n_items

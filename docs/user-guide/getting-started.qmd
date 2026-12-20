@@ -4,7 +4,7 @@ title: Getting started
 
 In this tutorial you set up a Python project, read results from a MIKE 21 flow model of the Øresund, plot them, and save the maximum water level to a new dfsu file.
 
-MIKE IO runs on Windows and Linux, with 64-bit Python 3.12 to 3.15. On Windows it needs the [VC++ redistributables](https://aka.ms/vs/17/release/vc_redist.x64.exe), which are already installed if you have MIKE.
+MIKE IO runs on Windows and Linux, with 64-bit Python 3.13 to 3.15. On Windows it needs the [VC++ redistributables](https://aka.ms/vs/17/release/vc_redist.x64.exe), which are already installed if you have MIKE.
 
 ## Set up a project
 

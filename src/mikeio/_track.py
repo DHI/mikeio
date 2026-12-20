@@ -106,7 +106,7 @@ def _get_track_data_from_file(track: str) -> tuple[pd.DatetimeIndex, np.ndarray]
         case ".dfs0":
             from .dfs import Dfs0
 
-            df = Dfs0(filename).to_dataframe()
+            df = Dfs0(filename).read().to_dataframe()
         case ".csv":
             df = pd.read_csv(filename, index_col=0, parse_dates=True)
             df.index = pd.DatetimeIndex(df.index)

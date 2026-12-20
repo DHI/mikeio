@@ -10,13 +10,15 @@ MIKE IO 4.0 will be released in **March 2027**.
 
 **4.0 removes only what a released 3.x version has already warned about.** Every change in 4.0 is announced first by a `FutureWarning` in 3.x that names the replacement. If your code runs on the last 3.x release without a `FutureWarning` from MIKE IO, it runs on 4.0.
 
+If you go straight from an older 3.x to 4.0, the old spelling fails with an error that names the replacement, the same one the warning named, e.g. `ds.Surface_elevation` raises `AttributeError` telling you to use `ds["Surface elevation"]`.
+
 Bugs that produce wrong results are not held back for 4.0; they are fixed in 3.x as they are found.
 
 ## Schedule
 
 | When | Release | What happens |
 |------|---------|--------------|
-| February 2027 | 3.7.0 | Every 4.0 change warns, and the [migration guide](#migrating) is published. |
+| January 2027 | 3.7.0 | Every 4.0 change warns, and the [migration guide](#migrating) is published. |
 | March 2027 | 4.0.0 | Deprecated code is removed; the warnings become errors. |
 
 A change that misses 3.7.0 does not go into 4.0; it waits for a later major release.
@@ -58,13 +60,29 @@ These warn in 3.6 and are removed in 4.0.
 | `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
 | `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
 
+## Deprecated in 3.7.0 {#deprecated-3-7}
+
+### Selecting items
+
+Items are selected by name, as in xarray and pandas. The structure of a Dataset (which items, in which order) is changed by building a new one; see [ADR-015](https://github.com/DHI/mikeio/blob/main/adr/015-item-selection-by-name.md).
+
+| Deprecated | Use instead |
+|---|---|
+| `ds.Surface_elevation` | `ds["Surface elevation"]` |
+| `ds[0:2]` | `ds[["Surface elevation", "U velocity"]]` |
+| `ds[0] = da` | `ds["Surface elevation"] = da` |
+| `ds.insert(1, da)` | `mikeio.Dataset([*ds, da])[["a", "new", "b"]]`: the list sets the order |
+| `ds.remove("b")`, `del ds["b"]` | `ds[["a", "c"]]`: select the items to keep |
+| `Dfs0(f).to_dataframe()` | `mikeio.read(f).to_dataframe()` |
+| `dfs.get_overset_grid()` on dfsu | `dfs.geometry.get_overset_grid()` |
+
 Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, open an [issue](https://github.com/DHI/mikeio/issues).
 
 ## Preparing for 4.0 {#migrating}
 
 **Now:** 3.6 already warns about the changes listed under [Already deprecated](#already-deprecated). Replace them as you meet them.
 
-**When 3.7.0 is out (February 2027):**
+**When 3.7.0 is out (January 2027):**
 
 1. Upgrade:
 

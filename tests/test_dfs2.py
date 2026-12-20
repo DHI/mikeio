@@ -625,7 +625,7 @@ def test_write_modified_data_to_new_file(dfs2_gebco: Dfs2, tmp_path: Path) -> No
 
     ds = dfs.read()
 
-    ds[0] = ds[0] + 10.0
+    ds["Elevation"] = ds["Elevation"] + 10.0
 
     ds.to_dfs(fp)
 

@@ -374,25 +374,34 @@ def test_get_overset_grid() -> None:
     filename = "tests/testdata/FakeLake.dfsu"
     dfs = mikeio.Dfsu2DH(filename)
 
-    g = dfs.get_overset_grid()
+    g = dfs.geometry.get_overset_grid()
     assert g.nx == 21
     assert g.ny == 10
 
-    g = dfs.get_overset_grid(dx=0.2)
+    g = dfs.geometry.get_overset_grid(dx=0.2)
     assert pytest.approx(g.dx) == 0.2
     assert pytest.approx(g.dy) == 0.2
 
-    g = dfs.get_overset_grid(dx=0.4, dy=0.2)
+    g = dfs.geometry.get_overset_grid(dx=0.4, dy=0.2)
     assert pytest.approx(g.dx) == 0.4
     assert pytest.approx(g.dy) == 0.2
 
-    g = dfs.get_overset_grid(nx=5, ny=4)
+    g = dfs.geometry.get_overset_grid(nx=5, ny=4)
     assert g.nx == 5
     assert g.ny == 4
 
-    g = dfs.get_overset_grid(ny=5)
+    g = dfs.geometry.get_overset_grid(ny=5)
     assert g.nx == 11
     assert g.ny == 5
+
+
+def test_dfsu_get_overset_grid_is_deprecated() -> None:
+    dfs = mikeio.Dfsu2DH("tests/testdata/FakeLake.dfsu")
+
+    with pytest.warns(FutureWarning, match=r"dfs.geometry.get_overset_grid\(\)"):
+        g = dfs.get_overset_grid(dx=0.2)  # type: ignore[deprecated]
+
+    assert g == dfs.geometry.get_overset_grid(dx=0.2)
 
 
 def test_find_nearest_element_2d() -> None:
@@ -707,7 +716,7 @@ def test_interp2d_radius() -> None:
     nx = 20
     ny = 10
 
-    g = dfs.get_overset_grid(nx=20, ny=10, buffer=-1e-2)
+    g = dfs.geometry.get_overset_grid(nx=20, ny=10, buffer=-1e-2)
 
     dsi = ds.interp_like(g, extrapolate=True, n_nearest=1, radius=0.1)
 

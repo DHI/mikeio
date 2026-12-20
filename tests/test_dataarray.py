@@ -1264,7 +1264,7 @@ def test_xzy_selection() -> None:
 
     # do the same but go one level deeper, but finding the index first
     idx = ds.geometry.find_index(x=348946, y=6173673, z=0)
-    das_idx = ds.Temperature.isel(element=idx)  # type: ignore
+    das_idx = ds["Temperature"].isel(element=idx)
     assert das_idx.values[0] == pytest.approx(17.381)
 
     # let's try find the same point multiple times

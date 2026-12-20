@@ -19,6 +19,7 @@ from tqdm import trange
 
 from mikeio.spatial._distance import xy_to_bbox
 
+from warnings import deprecated
 from .._version import __dfs_version__
 from ..dataset import Dataset
 from ..dfs._dfs import (
@@ -534,6 +535,11 @@ class Dfsu2DH:
         self._n_timesteps = info.n_timesteps
         self._time_axis = info.time_axis
 
+    @deprecated(
+        "Dfsu.get_overset_grid() is deprecated and will be removed in MIKE IO 4.0. "
+        "Use dfs.geometry.get_overset_grid() instead.",
+        category=FutureWarning,
+    )
     def get_overset_grid(
         self,
         dx: float | None = None,
@@ -565,6 +571,11 @@ class Dfsu2DH:
         -------
         <mikeio.Grid2D>
             2d grid
+
+        Notes
+        -----
+        Deprecated, will be removed in MIKE IO 4.0. Use
+        `dfs.geometry.get_overset_grid()` instead.
 
         """
         nc = self.geometry.geometry2d.node_coordinates

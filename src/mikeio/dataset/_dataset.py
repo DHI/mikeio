@@ -16,6 +16,7 @@ from typing import (
     Callable,
 )
 import warnings
+from warnings import deprecated
 
 
 import numpy as np
@@ -49,11 +50,46 @@ from ._z_accessor import NullZAccessor, ZAccessor
 
 from ._dataarray import IndexType
 from .._path import normalize_path
+from .._deprecation import _warn_deprecated
 
 
 def _to_safe_name(name: str) -> str:
     tmp = re.sub("[^0-9a-zA-Z]", "_", name)
     return re.sub("_+", "_", tmp)  # Collapse multiple underscores
+
+
+def _named(da: DataArray, name: str) -> DataArray:
+    """Return `da` itself if it already has `name`, else a renamed copy.
+
+    The caller's DataArray is never renamed: `ds["b"] = ds["a"]` must leave
+    item "a" as it was, as in pandas and xarray.
+    """
+    if da.name == name:
+        return da
+    renamed = da.copy()
+    renamed.name = name
+    return renamed
+
+
+def _slice_repr(s: slice) -> str:
+    parts = ["" if v is None else str(v) for v in (s.start, s.stop, s.step)]
+    return ":".join(parts if s.step is not None else parts[:2])
+
+
+_REMOVED_IN_4 = "is deprecated and will be removed in MIKE IO 4.0."
+
+# Spellings from xarray, pandas and polars that a Dataset does not have,
+# mapped to what to write instead in MIKE IO. They raise AttributeError
+# with the hint; they are never deprecated, so the hint stays.
+_FOREIGN_ATTRIBUTES = {
+    "keys": "item names are in ds.names",
+    "data_vars": "item names are in ds.names",
+    "variables": "item names are in ds.names",
+    "columns": "item names are in ds.names",
+    "values": 'use ds.to_numpy() for all items, or ds["name"].values for one',
+    "drop": 'select the items to keep, e.g. ds[["a", "b"]]',
+    "drop_vars": 'select the items to keep, e.g. ds[["a", "b"]]',
+}
 
 
 class Dataset:
@@ -128,9 +164,6 @@ class Dataset:
                 first._is_compatible(da)
 
         self._data_vars = data_vars
-
-        for key, value in data_vars.items():
-            self._set_name_attr(key, value)
         self.plot = DatasetPlotter(self)
 
         self.title = title
@@ -194,13 +227,6 @@ class Dataset:
 
         return Dataset(data_vars, title=title, custom_blocks=custom_blocks)
 
-    @property
-    def values(self) -> None:
-        """Not available for Dataset, use to_numpy() or DataArray.values."""
-        raise AttributeError(
-            "Dataset has no property 'values' - use to_numpy() instead or maybe you were looking for DataArray.values?"
-        )
-
     @staticmethod
     def _modify_list(lst: Iterable[str]) -> list[str]:
         modified_list = []
@@ -252,9 +278,7 @@ class Dataset:
         data: DataArray | Sequence[DataArray] | Mapping[str, DataArray],
     ) -> dict[str, DataArray]:
         if isinstance(data, Mapping):
-            for key, da in data.items():
-                da.name = key
-            return {key: da for key, da in data.items()}
+            return {key: _named(da, key) for key, da in data.items()}
 
         if isinstance(data, DataArray):
             data = [data]
@@ -616,7 +640,28 @@ class Dataset:
     def __iter__(self) -> Iterator[DataArray]:
         yield from self._data_vars.values()
 
+    def __contains__(self, key: object) -> bool:
+        """Whether the Dataset has an item with this name, e.g. `"U velocity" in ds`."""
+        return isinstance(key, str) and key in self._data_vars
+
+    @overload
+    @deprecated(
+        "Assigning by position, ds[0] = ..., is deprecated and will be removed "
+        'in MIKE IO 4.0. Assign by name instead: ds["name"] = ...',
+        category=FutureWarning,
+    )
+    def __setitem__(self, key: int, value: DataArray) -> None: ...
+
+    @overload
+    def __setitem__(self, key: str, value: DataArray) -> None: ...
+
     def __setitem__(self, key: int | str, value: DataArray) -> None:
+        if isinstance(key, int):
+            name = self.names[key] if -len(self) <= key < len(self) else "name"
+            _warn_deprecated(
+                f"Assigning by position, ds[{key}] = ..., {_REMOVED_IN_4} "
+                f'Assign by name instead: ds["{name}"] = ...'
+            )
         self.__set_or_insert_item(key, value, insert=False)
 
     def __set_or_insert_item(
@@ -638,14 +683,18 @@ class Dataset:
                 values.insert(key, value)
                 self._data_vars = dict(zip(keys, values))
             else:
+                # The position keeps its item name; the value takes that name.
                 key_str = self.names[key]
-                self._data_vars[key_str] = value
-                self._set_name_attr(item_name, value)
+                self._data_vars[key_str] = _named(value, key_str)
         else:
-            value.name = key
-            self._data_vars[key] = value
-            self._set_name_attr(key, value)
+            self._data_vars[key] = _named(value, key)
 
+    @deprecated(
+        "ds.insert() is deprecated and will be removed in MIKE IO 4.0. Set the "
+        "item order by selecting by name instead, e.g. "
+        'mikeio.Dataset([*ds, da])[["a", "new", "b"]]',
+        category=FutureWarning,
+    )
     def insert(self, key: int, value: DataArray) -> None:
         """Insert DataArray in a specific position.
 
@@ -657,9 +706,19 @@ class Dataset:
             DataArray to be inserted, must comform with with existing DataArrays
             and must have a unique item name
 
+        Notes
+        -----
+        Deprecated, will be removed in MIKE IO 4.0. Set the item order by
+        selecting by name instead, e.g. `mikeio.Dataset([*ds, da])[["a", "new", "b"]]`.
+
         """
         self.__set_or_insert_item(key, value, insert=True)
 
+    @deprecated(
+        "ds.remove() is deprecated and will be removed in MIKE IO 4.0. Select "
+        'the items to keep instead, e.g. ds[["a", "b"]]',
+        category=FutureWarning,
+    )
     def remove(self, key: int | str) -> None:
         """Remove DataArray from Dataset.
 
@@ -668,12 +727,13 @@ class Dataset:
         key : int, str
             index or name of DataArray to be remove from Dataset
 
-        See also
-        --------
-        pop
+        Notes
+        -----
+        Deprecated, will be removed in MIKE IO 4.0. Select the items to keep
+        instead, e.g. `ds[["a", "b"]]`.
 
         """
-        self.__delitem__(key)
+        del self._data_vars[self._key_to_str(key)]
 
     def rename(self, mapper: Mapping[str, str], **kwargs: Any) -> Dataset:  # noqa: D417
         """Rename items (DataArrays) in Dataset.
@@ -717,52 +777,61 @@ class Dataset:
             da = ds._data_vars.pop(old_name)
             da.name = new_name
             ds._data_vars[new_name] = da
-            ds._del_name_attr(old_name)
-            ds._set_name_attr(new_name, da)
 
         return ds
 
-    # Instance attributes assigned in __init__: not class members, so
-    # hasattr(type(self), ...) misses them. An item named like one of these
-    # would clobber internal state (e.g. "plot" destroys the DatasetPlotter,
-    # "_data_vars" corrupts the item dict), so reserve them explicitly.
-    # Note that "custom_blocks" needs no entry: it is a property, so it is a class
-    # member and already covered by the hasattr probe below. Its backing store
-    # "_custom_blocks" is not, and _to_safe_name(" custom blocks") produces exactly
-    # that name.
-    _RESERVED_INSTANCE_ATTRS = frozenset(
-        {"plot", "title", "_data_vars", "_custom_blocks"}
-    )
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so that a typo such as `ds.nmes` stays a
+        # type error instead of type-checking as a DataArray.
 
-    def _is_reserved_attr(self, name: str) -> bool:
-        # Probe the CLASS, not the instance: hasattr(self, ...) would invoke the
-        # z/geometry property getters on a partially-constructed Dataset.
-        return name in self._RESERVED_INSTANCE_ATTRS or hasattr(type(self), name)
+        def __getattr__(self, name: str) -> DataArray:
+            # Only called when normal lookup fails.
+            if name.startswith("_"):  # dunder probes, copy/pickle before __init__
+                raise AttributeError(name)
+            if hasattr(type(self), name):
+                # A property raised AttributeError itself: re-raise its error.
+                return object.__getattribute__(self, name)
+            if name in _FOREIGN_ATTRIBUTES:
+                raise AttributeError(
+                    f"'Dataset' has no attribute '{name}'; {_FOREIGN_ATTRIBUTES[name]}"
+                )
+            return self._deprecated_item_attribute(name)
 
-    def _set_name_attr(self, name: str, value: DataArray) -> None:
-        name = _to_safe_name(name)
-        # Don't shadow a real class member (property or method) with a dynamic
-        # item attribute — e.g. an item named "z" must not clobber the read-only
-        # z-coordinate accessor, nor "geometry"/"time"/"mean"/etc. The item stays
-        # accessible via ds[name]; only the convenience ds.<name> is reserved.
-        # This is silent (not a warning) because mikeio routinely manufactures
-        # such names itself — aggregate(axis="items") names the result after the
-        # aggregation function (e.g. "mean", "nanmean", "max").
-        if self._is_reserved_attr(name):
-            return
-        setattr(self, name, value)
-
-    def _del_name_attr(self, name: str) -> None:
-        name = _to_safe_name(name)
-        if self._is_reserved_attr(name):
-            return
-        delattr(self, name)
+    def _deprecated_item_attribute(self, name: str) -> DataArray:
+        """Item access as `ds.Surface_elevation`, deprecated in favour of `ds["..."]`."""
+        # In 4.0 the warning below becomes a raise with the same message; the
+        # lookup stays so users who skipped 3.7 are told what to write (ADR-015).
+        if name in self._data_vars:
+            match = name
+        else:
+            hits = [n for n in self._data_vars if _to_safe_name(n) == name]
+            if len(hits) > 1:
+                raise AttributeError(
+                    f"ds.{name} could be any of {hits}; select one by name, "
+                    f'e.g. ds["{hits[0]}"]'
+                )
+            if not hits:
+                raise AttributeError(
+                    f"'Dataset' has no attribute '{name}'; items are selected "
+                    f'by name, e.g. ds["name"], and the names are in ds.names'
+                )
+            match = hits[0]
+        _warn_deprecated(
+            f"Item access as an attribute, ds.{name}, {_REMOVED_IN_4} "
+            f'Use ds["{match}"] instead.'
+        )
+        return self._data_vars[match]
 
     # `slice` must precede `Hashable | int`: since Python 3.12 slice objects are
     # hashable, so the broader `Hashable` overload would otherwise shadow this one
     # and slicing would be mistyped as `DataArray`. The overlap is disambiguated at
     # runtime by isinstance checks in `_key_to_str`.
     @overload
+    @deprecated(
+        "Selecting items with a slice, ds[0:2], is deprecated and will be "
+        'removed in MIKE IO 4.0. Select by name instead: ds[["a", "b"]]',
+        category=FutureWarning,
+    )
     def __getitem__(self, key: slice) -> Dataset: ...  # type: ignore[overload-overlap]
 
     @overload
@@ -773,6 +842,12 @@ class Dataset:
 
     def __getitem__(self, key: Any) -> DataArray | Dataset:
         # select items
+        if isinstance(key, slice):
+            names = self._key_to_str(key)
+            _warn_deprecated(
+                f"Selecting items with a slice, ds[{_slice_repr(key)}], {_REMOVED_IN_4} "
+                f"Select by name instead: ds[{names!r}]"
+            )
         key = self._key_to_str(key)
 
         if isinstance(key, str):
@@ -819,10 +894,13 @@ class Dataset:
             return [self._key_to_str(k) for k in key]
         raise TypeError(f"indexing with type {type(key)} is not supported")
 
+    @deprecated(
+        "del ds[...] is deprecated and will be removed in MIKE IO 4.0. Select "
+        'the items to keep instead, e.g. ds[["a", "b"]]',
+        category=FutureWarning,
+    )
     def __delitem__(self, key: Hashable | int) -> None:
-        key = self._key_to_str(key)
-        self._data_vars.__delitem__(key)
-        self._del_name_attr(key)
+        del self._data_vars[self._key_to_str(key)]
 
     # ============ select/interp =============
 
