@@ -1,10 +1,12 @@
+from pathlib import Path
+
 import pytest
 import numpy as np
 import matplotlib.pyplot as plt
 import mikeio
 from mikecore.DfsuFile import DfsuFileType
 
-from mikeio import DfsuSpectral
+from mikeio import DfsuSpectral, EUMType, EUMUnit
 from mikeio.spatial import GeometryFMPointSpectrum, GeometryFMAreaSpectrum
 import mikeio._spectral as _spectral
 from mikeio.spatial._FM_geometry_spectral import GeometryFMLineSpectrum
@@ -464,65 +466,59 @@ def test_plot_da_spectrum(dfsu_pt: DfsuSpectral) -> None:
     plt.close("all")
 
 
-# TODO: Re-enable once mikecore v0.3 is released
-# Writing line spectra requires DfsuBuilder.SetFrequencies() which is not available in mikecore 0.2.x
-# def test_write_line_spectra(dfsu_line: DfsuSpectral, tmp_path: Path) -> None:
-#     ds = dfsu_line.read()
-#
-#     fp = tmp_path / "line.dfsu"
-#
-#     ds.to_dfs(fp)
-#
-#     _ = mikeio.read(fp)
+def test_write_line_spectra(dfsu_line: DfsuSpectral, tmp_path: Path) -> None:
+    ds = dfsu_line.read()
+
+    fp = tmp_path / "line.dfsu"
+
+    ds.to_dfs(fp)
+
+    _ = mikeio.read(fp)
 
 
-# TODO: Re-enable once mikecore v0.3 is released
-# Writing line spectra requires DfsuBuilder.SetFrequencies() which is not available in mikecore 0.2.x
-# def test_write_line_spectra_energy(tmp_path: Path) -> None:
-#     ds = mikeio.read("tests/testdata/spectra/North_BC_2024_subset.dfsu")
-#     assert ds["Energy density"].type == EUMType.Wave_energy_density
-#     assert ds["Energy density"].unit == EUMUnit.meter_pow_2_sec_per_deg
-#     assert ds.geometry.directions[-1] == pytest.approx(350)
-#     assert ds.geometry.frequencies[0] == pytest.approx(0.035)
-#     assert ds.geometry.frequencies[-1] == pytest.approx(0.983586)
-#     assert ds["Energy density"].isel(time=-1).isel(node=0).isel(frequency=35).isel(
-#         direction=28
-#     ).to_numpy() == pytest.approx(2.6239042e-05)
-#
-#     fp = tmp_path / "line_energy.dfsu"
-#     ds.to_dfs(fp)
-#
-#     ds2 = mikeio.read(fp)
-#     assert ds2["Energy density"].type == EUMType.Wave_energy_density
-#     assert ds2["Energy density"].unit == EUMUnit.meter_pow_2_sec_per_deg
-#     assert ds2.geometry.directions[-1] == pytest.approx(350)
-#     assert ds2.geometry.frequencies[0] == pytest.approx(0.035)
-#     assert ds2.geometry.frequencies[-1] == pytest.approx(0.983586)
-#     assert ds2["Energy density"].isel(time=-1).isel(node=0).isel(frequency=35).isel(
-#         direction=28
-#     ).to_numpy() == pytest.approx(2.6239042e-05)
-#     assert np.all(ds2.to_numpy() == ds.to_numpy())
+def test_write_line_spectra_energy(tmp_path: Path) -> None:
+    ds = mikeio.read("tests/testdata/spectra/North_BC_2024_subset.dfsu")
+    assert ds["Energy density"].type == EUMType.Wave_energy_density
+    assert ds["Energy density"].unit == EUMUnit.meter_pow_2_sec_per_deg
+    assert ds.geometry.directions[-1] == pytest.approx(350)
+    assert ds.geometry.frequencies[0] == pytest.approx(0.035)
+    assert ds.geometry.frequencies[-1] == pytest.approx(0.983586)
+    assert ds["Energy density"].isel(time=-1).isel(node=0).isel(frequency=35).isel(
+        direction=28
+    ).to_numpy() == pytest.approx(2.6239042e-05)
+
+    fp = tmp_path / "line_energy.dfsu"
+    ds.to_dfs(fp)
+
+    ds2 = mikeio.read(fp)
+    assert ds2["Energy density"].type == EUMType.Wave_energy_density
+    assert ds2["Energy density"].unit == EUMUnit.meter_pow_2_sec_per_deg
+    assert ds2.geometry.directions[-1] == pytest.approx(350)
+    assert ds2.geometry.frequencies[0] == pytest.approx(0.035)
+    assert ds2.geometry.frequencies[-1] == pytest.approx(0.983586)
+    assert ds2["Energy density"].isel(time=-1).isel(node=0).isel(frequency=35).isel(
+        direction=28
+    ).to_numpy() == pytest.approx(2.6239042e-05)
+    assert np.all(ds2.to_numpy() == ds.to_numpy())
 
 
-# TODO: Re-enable once mikecore v0.3 is released
-# Writing area spectra requires DfsuBuilder.SetFrequencies() which is not available in mikecore 0.2.x
-# def test_write_area_spectra(dfsu_area: DfsuSpectral, tmp_path: Path) -> None:
-#     ds = dfsu_area.read()
-#     fp = tmp_path / "area.dfsu"
-#     ds.to_dfs(fp)
-#
-#     dfs = mikeio.DfsuSpectral(fp)
-#     assert dfs.geometry.is_spectral
-#     assert dfs._type == DfsuFileType.DfsuSpectral2D
-#     assert dfs.geometry.n_frequencies == 25
-#     assert dfs.frequencies is not None
-#     assert len(dfs.frequencies) == 25
-#     assert dfs.geometry.n_directions == 16
-#     assert dfs.directions is not None
-#     assert len(dfs.directions) == 16
-#
-#     ds2 = dfs.read()
-#     assert np.all(ds2.to_numpy() == ds.to_numpy())
+def test_write_area_spectra(dfsu_area: DfsuSpectral, tmp_path: Path) -> None:
+    ds = dfsu_area.read()
+    fp = tmp_path / "area.dfsu"
+    ds.to_dfs(fp)
+
+    dfs = mikeio.DfsuSpectral(fp)
+    assert dfs.geometry.is_spectral
+    assert dfs._type == DfsuFileType.DfsuSpectral2D
+    assert dfs.geometry.n_frequencies == 25
+    assert dfs.frequencies is not None
+    assert len(dfs.frequencies) == 25
+    assert dfs.geometry.n_directions == 16
+    assert dfs.directions is not None
+    assert len(dfs.directions) == 16
+
+    ds2 = dfs.read()
+    assert np.all(ds2.to_numpy() == ds.to_numpy())
 
 
 def test_create_line_spectrum_dummy_coordinates() -> None:
@@ -554,3 +550,32 @@ def test_line_spectrum_constructed_without_dfsu_type_knows_its_file_type() -> No
         directions=np.arange(0.0, 360.0, step=90.0),
     )
     assert DfsuFileType.DfsuSpectral1D.name in repr(geometry)
+
+
+def test_isel_frequency_on_point_spectrum_keeps_direction(
+    dfsu_pt: DfsuSpectral,
+) -> None:
+    da = dfsu_pt.read(time=0)[0]
+    assert da.dims == ("direction", "frequency")
+
+    by_freq = da.isel(frequency=3)
+    assert by_freq.dims == ("direction",)
+    assert by_freq.geometry.n_directions == da.geometry.n_directions
+    assert by_freq.geometry.n_frequencies == 0
+    assert by_freq.isel(direction=2).to_numpy() == da.to_numpy()[2, 3]
+
+    by_dir = da.isel(direction=2)
+    assert by_dir.dims == ("frequency",)
+    assert by_dir.isel(frequency=3).to_numpy() == da.to_numpy()[2, 3]
+
+
+def test_isel_range_on_point_spectrum_subsets_the_axis(dfsu_pt: DfsuSpectral) -> None:
+    da = dfsu_pt.read(time=0)[0]
+    sub = da.isel(frequency=slice(2, 6))
+    assert sub.dims == ("direction", "frequency")
+    assert sub.geometry.n_frequencies == 4
+    assert sub.geometry.frequencies is not None
+    assert da.geometry.frequencies is not None
+    np.testing.assert_array_equal(
+        sub.geometry.frequencies, da.geometry.frequencies[2:6]
+    )

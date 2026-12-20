@@ -2,7 +2,7 @@
 
 This roadmap outlines the current and future direction of MIKE IO — a Python package for reading, writing, and manipulating MIKE files (dfs0, dfs1, dfs2, dfs3, dfsu, mesh).
 
-For questions or feature requests, please open a [GitHub Discussion](https://github.com/DHI/mikeio/discussions).
+For questions or feature requests, please open an [issue](https://github.com/DHI/mikeio/issues).
 
 ---
 
@@ -14,6 +14,11 @@ For questions or feature requests, please open a [GitHub Discussion](https://git
 - **[Flexible Mesh (dfsu) Support](features/flexible-mesh.md)** — Full read/write support for 2D and 3D unstructured mesh files, including spectral data.
 - **[PFS File Support](features/pfs-support.md)** — Read, modify, and write MIKE parameter files (.pfs) as structured Python objects.
 - **[Plotting](features/plotting.md)** — Geometry-aware matplotlib plotting for time series, grids, and flexible meshes.
+
+## Planned
+
+
+- **[MIKE IO 4.0](features/mikeio-4.md)** — Major release planned for March 2027; removes what 3.7 warns about.
 
 ## Under Consideration
 

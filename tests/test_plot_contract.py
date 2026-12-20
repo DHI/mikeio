@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import sys
 from collections.abc import Callable, Iterator
 from typing import Any, cast, get_type_hints
 
@@ -8,7 +9,7 @@ import matplotlib as mpl
 import numpy as np
 import pytest
 from matplotlib.axes import Axes
-from matplotlib.colors import to_rgba
+from matplotlib.colors import Colormap, to_rgba
 
 import mikeio
 from mikeio import Mesh
@@ -96,7 +97,11 @@ def test_every_plot_method_follows_call_contract(cls: type[Any]) -> None:
             assert (
                 "label" in names
             ), f"{cls.__name__}.{name} has add_colorbar but no label"
-        assert get_type_hints(method).get("return") is Axes, f"{cls.__name__}.{name}"
+        globalns = {**vars(sys.modules[method.__module__]), "Axes": Axes}
+        globalns["Colormap"] = Colormap
+        assert (
+            get_type_hints(method, globalns=globalns).get("return") is Axes
+        ), f"{cls.__name__}.{name}"
 
 
 def test_dataarray_plot_is_annotated_with_protocol() -> None:

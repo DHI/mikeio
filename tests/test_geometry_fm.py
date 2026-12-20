@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 import mikeio
@@ -99,6 +100,42 @@ def test_find_index_raises_for_point_outside_domain(
     """A point far outside the domain raises ValueError rather than returning a match."""
     with pytest.raises(ValueError):
         triangle_2d_geom.find_index(50.0, -50.0)
+
+
+def test_find_index_gives_one_element_per_point_in_a_mesh_of_one_element(
+    triangle_2d_geom: GeometryFM2D,
+) -> None:
+    idx = triangle_2d_geom.find_index(coords=[(0.5, 0.1), (0.5, 0.5), (0.4, 0.6)])
+
+    assert idx.tolist() == [0, 0, 0]
+
+
+def test_find_index_in_the_tip_of_a_thin_triangle() -> None:
+    r"""The Elements with the 10 nearest centres can all miss the point (#1133).
+
+    2 by 5 cells, each 5 wide and 1 tall, numbered row by row from the
+    bottom left. Cell i is split along d-b into Elements 2i and 2i + 1:
+
+        d-------------------c
+        |'''---...   2i + 1 |
+        |   2i    '''---... |
+        a-------------------b
+
+    The point (4.8, 2.02) is in the sharp tip of Element 8 (cell 4, a at
+    (0, 2), b at (5, 2)), below d-b, which is at y = 2.04 there.
+    """
+    nx, ny = 2, 5
+    x, y = np.meshgrid(5.0 * np.arange(nx + 1), np.arange(ny + 1.0))
+    nc = np.column_stack([x.ravel(), y.ravel(), np.zeros(x.size)])
+    el = []
+    for k in range(ny):
+        for i in range(nx):
+            a, b = k * (nx + 1) + i, k * (nx + 1) + i + 1
+            c, d = b + nx + 1, a + nx + 1
+            el += [(a, b, d), (b, c, d)]
+    g = GeometryFM2D(nc, el, projection="NON-UTM")
+
+    assert g.find_index(coords=[(4.8, 2.02)]).tolist() == [8]
 
 
 def test_repr_reports_node_count(triangle_2d_geom: GeometryFM2D) -> None:

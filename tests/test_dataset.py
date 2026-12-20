@@ -682,18 +682,36 @@ def test_modify_selected_variable() -> None:
     assert ds.Foo.to_numpy()[0, 0] == 1.0  # type: ignore
 
 
-def test_flipud() -> None:
+def test_ptp_deprecated() -> None:
+    time = pd.date_range("2000-01-01", periods=3, freq="h")
+    d = np.array([[1.0, 5.0], [4.0, 2.0], [3.0, 3.0]])
+    ds = mikeio.Dataset.from_numpy([d, 2 * d], time, [ItemInfo("Foo"), ItemInfo("Bar")])
+    with pytest.warns(FutureWarning, match=r"max\(\) - .*min\(\)") as record:
+        result = ds.ptp()
+
+    # one warning for the Dataset, not one per item
+    assert len(record) == 1
+    np.testing.assert_array_equal(result["Foo"].to_numpy(), [3.0, 3.0])
+    np.testing.assert_array_equal(result["Bar"].to_numpy(), [6.0, 6.0])
+
+
+def test_flipud_deprecated() -> None:
     nt = 2
     d = np.arange(nt * 100 * 30).reshape((nt, 100, 30)).astype(float)
     time = pd.date_range("2000-1-2", freq="h", periods=nt)
-    items = [ItemInfo("Foo")]
-    ds = mikeio.Dataset.from_numpy([d], time, items)
+    items = [ItemInfo("Foo"), ItemInfo("Bar")]
+    ds = mikeio.Dataset.from_numpy([d, d], time, items)
 
     dsud = ds.copy()
-    dsud.flipud()
+    with pytest.warns(FutureWarning, match="flipud") as record:
+        dsud.flipud()
 
+    # one warning for the Dataset, not one per item
+    assert len(record) == 1
     assert dsud.shape == ds.shape
     assert dsud["Foo"].to_numpy()[0, 0, 0] == ds["Foo"].to_numpy()[0, -1, 0]
+    # the Dataset that was flipped is a copy; the original is unchanged
+    assert ds["Foo"].to_numpy()[0, 0, 0] == 0.0
 
 
 def test_aggregation_dataset_no_time() -> None:
@@ -868,6 +886,47 @@ def test_dropna() -> None:
     ds2 = ds.dropna()
 
     assert ds2.n_timesteps == 8
+
+
+def test_dropna_how_all() -> None:
+    nt = 10
+    d1 = np.zeros([nt, 100, 30])
+    d2 = np.zeros([nt, 100, 30])
+
+    d1[9:] = np.nan
+    d2[8:] = np.nan
+
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    items = [ItemInfo("Foo"), ItemInfo("Bar")]
+    ds = mikeio.Dataset.from_numpy(data=[d1, d2], time=time, items=items)
+
+    # default drops a step where *any* item is missing
+    assert ds.dropna().n_timesteps == 8
+
+    # "all" only drops steps where *every* item is missing
+    assert ds.dropna(how="all").n_timesteps == 9
+
+
+def test_dropna_scattered_nans_are_kept() -> None:
+    nt = 5
+    d1 = np.zeros([nt, 100, 30])
+    d1[:, 0, 0] = np.nan  # e.g. a land cell, missing in every time step
+
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    ds = mikeio.Dataset.from_numpy(data=[d1], time=time, items=[ItemInfo("Foo")])
+
+    assert ds.dropna().n_timesteps == nt
+    assert ds.dropna(how="all").n_timesteps == nt
+
+
+def test_dropna_invalid_how() -> None:
+    nt = 5
+    d1 = np.zeros([nt, 100, 30])
+    time = pd.date_range("2000-1-2", freq="h", periods=nt)
+    ds = mikeio.Dataset.from_numpy(data=[d1], time=time, items=[ItemInfo("Foo")])
+
+    with pytest.raises(ValueError, match="how"):
+        ds.dropna(how="foo")  # type: ignore[arg-type]
 
 
 def test_dfsu3d_dataset() -> None:

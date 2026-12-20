@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import warnings
+
 from dataclasses import dataclass
 from typing import Any, Literal, Sequence, TYPE_CHECKING
 
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import PatchCollection
@@ -17,8 +19,10 @@ from ._distance import relative_cumulative_distance
 
 if TYPE_CHECKING:
     from ._FM_geometry import GeometryFM2D
-    from ._FM_geometry_layered import GeometryFM3D
 
+
+# Smallest triangle area when splitting an Element, relative to the Element
+_MIN_RELATIVE_AREA = 1e-6
 
 MESH_COL = "0.95"
 MESH_COL_DARK = "0.6"
@@ -92,7 +96,7 @@ def _drop_overridden_aliases(
 
 
 def _plot_map(
-    geometry: GeometryFM2D | GeometryFM3D,
+    geometry: GeometryFM2D,
     z: np.ndarray | None = None,
     plot_kind: Literal[
         "patch", "mesh_only", "shaded", "contour", "contourf", "outline_only"
@@ -136,6 +140,7 @@ def _plot_map(
     nc = geometry.node_coordinates
     ec = geometry.element_coordinates
     element_table = geometry.element_table
+    conforming = geometry._conforming_element_table
     boundary_polylines = geometry.boundary_polygons.lines
 
     if ((vmin is not None) or (vmax is not None)) and (
@@ -183,9 +188,15 @@ def _plot_map(
     else:
         # do node-based triangular plot
         mesh_linewidth = 0.0
-        if show_mesh and _is_tri_only(element_table):
+        # Elements with Hanging nodes are split into triangles for the plot,
+        # so draw the mesh from the element table instead
+        tri_mesh = conforming is None and _is_tri_only(element_table)
+        if show_mesh and tri_mesh:
             mesh_linewidth = 0.4
-        triang, zn = _get_tris(nc, element_table, ec, z)
+        triang, zn = _get_tris(nc, element_table, ec, z, conforming=conforming)
+        # Node values can lie beyond the Element values; extend the colours
+        # to them, or contourf leaves those areas unfilled
+        cbar_extend = _cbar_extend(zn, vmin, vmax)
 
         if plot_type == "shaded":
             ax.triplot(triang, lw=mesh_linewidth, color=MESH_COL)
@@ -235,7 +246,7 @@ def _plot_map(
             contourf_kwargs.update(kwargs)
             fig_obj = ax.tricontourf(triang, zn, **contourf_kwargs)
 
-        if show_mesh and (not _is_tri_only(element_table)):
+        if show_mesh and not tri_mesh:
             _add_non_tri_mesh(ax, nc, element_table, plot_type)
 
     if show_outline:
@@ -365,13 +376,17 @@ def _get_tris(
     element_table: np.ndarray,
     ec: np.ndarray,
     z: np.ndarray,
+    conforming: list[NDArray[np.int64]] | None = None,
 ) -> tuple[Triangulation, np.ndarray]:
     import matplotlib.tri as tri
 
-    elem_table, ec, z = _create_tri_only_element_table(nc, element_table, ec, data=z)
+    if conforming is None:
+        elem_table = _create_tri_only_element_table(element_table)
+    else:
+        elem_table = _triangulate_conforming(nc, element_table, conforming)
     triang = tri.Triangulation(nc[:, 0], nc[:, 1], elem_table)
 
-    zn = _get_node_centered_data(nc, elem_table, ec, z)
+    zn = _get_node_centered_data(nc, element_table, ec, z, conforming=conforming)
 
     return triang, zn
 
@@ -446,14 +461,130 @@ def _to_polygons(node_coordinates: np.ndarray, element_table: np.ndarray) -> lis
     return polygons
 
 
+def _triangulate_conforming(
+    node_coordinates: NDArray[np.floating],
+    element_table: np.ndarray | Sequence[ArrayLike],
+    conforming: np.ndarray | Sequence[ArrayLike],
+) -> NDArray[np.int64]:
+    """Split each Element of the conforming element table into triangles.
+
+    None of the triangles has zero area. A quad without Hanging nodes is
+    split as `0-1-2` and `2-3-0`. An Element with Hanging nodes is fanned
+    out from a Hanging node that is alone on its Face; when there is none,
+    it is split by ear clipping.
+    """
+    # deferred: _FM_geometry imports this module (#1127)
+    from ._FM_geometry import _to_connectivity
+
+    xy = np.asarray(node_coordinates, dtype=float)[:, :2]
+    connectivity, n_nodes = _to_connectivity(conforming)
+    original, original_n_nodes = _to_connectivity(element_table)
+    element = np.repeat(np.arange(n_nodes.size), n_nodes)
+    refined = n_nodes != original_n_nodes
+
+    # A Hanging node is a Node of a refined conforming Element that is not a
+    # Node of the Element in the element table
+    in_refined = refined[element]
+    original_element = np.repeat(np.arange(n_nodes.size), original_n_nodes)
+    original_in_refined = refined[original_element]
+    key = int(max(connectivity.max(), original.max())) + 1
+    hanging = np.zeros(connectivity.size, dtype=bool)
+    hanging[in_refined] = ~np.isin(
+        element[in_refined] * key + connectivity[in_refined],
+        original_element[original_in_refined] * key + original[original_in_refined],
+    )
+
+    first = np.zeros(n_nodes.size, dtype=np.int64)
+    np.cumsum(n_nodes[:-1], out=first[1:])
+    plain = first[~refined & (n_nodes == 3)]
+    quads = connectivity[first[~refined & (n_nodes == 4)][:, None] + np.arange(4)]
+    tris = [
+        connectivity[plain[:, None] + np.arange(3)],
+        quads[:, [0, 1, 2]],
+        quads[:, [2, 3, 0]],
+    ]
+
+    unsplit: list[int] = []
+    for n in np.unique(n_nodes[refined]).tolist():
+        elements = np.flatnonzero(refined & (n_nodes == n))
+        entries = first[elements][:, None] + np.arange(n)
+        on_face = hanging[entries]
+        alone = on_face & ~np.roll(on_face, 1, axis=1) & ~np.roll(on_face, -1, axis=1)
+        apex = np.argmax(alone, axis=1)
+        fan = (apex[:, None, None] + _fan(n)) % n
+        fan_nodes = connectivity[np.take_along_axis(entries[:, None, :], fan, axis=2)]
+        area = _signed_area(xy[fan_nodes])
+        ok = alone.any(axis=1) & np.all(
+            area > _MIN_RELATIVE_AREA * area.sum(axis=1, keepdims=True), axis=1
+        )
+        tris.append(fan_nodes[ok].reshape(-1, 3))
+        unsplit.extend(elements[~ok].tolist())
+
+    if np.any(~refined & (n_nodes > 4)):
+        raise ValueError("Only triangles and quads can be split into triangles")
+
+    for e in unsplit:
+        tris.append(_ear_clip(xy, connectivity[first[e] : first[e] + n_nodes[e]]))
+    return np.concatenate(tris).astype(np.int64)
+
+
+def _fan(n: int) -> NDArray[np.int64]:
+    """Triangles fanned out from position 0 of an n-sided polygon."""
+    i = np.arange(1, n - 1)
+    return np.column_stack([np.zeros_like(i), i, i + 1])
+
+
+def _signed_area(tri_xy: NDArray[np.floating]) -> NDArray[np.floating]:
+    """Signed area of triangles given as (..., 3, 2) coordinates."""
+    ab = tri_xy[..., 1, :] - tri_xy[..., 0, :]
+    ac = tri_xy[..., 2, :] - tri_xy[..., 0, :]
+    return 0.5 * (ab[..., 0] * ac[..., 1] - ab[..., 1] * ac[..., 0])
+
+
+def _ear_clip(xy: NDArray[np.floating], nodes: NDArray[np.int64]) -> NDArray[np.int64]:
+    """Triangles of a convex polygon with Nodes on its sides, none with zero area.
+
+    Only a Node where the polygon turns can be clipped, and only when the
+    rest of the polygon keeps a non-zero area.
+    """
+    remaining = nodes.tolist()
+    total = abs(_signed_area(xy[np.asarray(remaining)][_fan(len(remaining))]).sum())
+    tris: list[list[int]] = []
+    while len(remaining) > 3:
+        for k in range(len(remaining)):
+            ear = [remaining[k - 1], remaining[k], remaining[(k + 1) % len(remaining)]]
+            rest = remaining[:k] + remaining[k + 1 :]
+            ear_area = _signed_area(xy[ear])
+            rest_area = _signed_area(xy[np.asarray(rest)][_fan(len(rest))]).sum()
+            if (
+                ear_area > _MIN_RELATIVE_AREA * total
+                and rest_area > _MIN_RELATIVE_AREA * total
+            ):
+                tris.append(ear)
+                remaining = rest
+                break
+        else:  # a degenerate Element: keep a fan rather than fail
+            break
+    tris.extend(np.asarray(remaining)[_fan(len(remaining))].tolist())
+    return np.asarray(tris, dtype=np.int64)
+
+
 def _create_node_element_matrix(
-    element_table: np.ndarray, num_nodes: int
+    element_table: np.ndarray | Sequence[np.ndarray], num_nodes: int
 ) -> csr_matrix:
-    row_ind = element_table.ravel()
-    col_ind = np.repeat(np.arange(element_table.shape[0]), element_table.shape[1])
+    if isinstance(element_table, np.ndarray) and element_table.ndim == 2:
+        row_ind = element_table.ravel()
+        col_ind = np.repeat(np.arange(element_table.shape[0]), element_table.shape[1])
+    else:
+        # deferred: _FM_geometry imports this module (#1127)
+        from ._FM_geometry import _to_connectivity
+
+        row_ind, n_nodes = _to_connectivity(element_table)
+        col_ind = np.repeat(np.arange(n_nodes.size), n_nodes)
+    n_elements = len(element_table)
     data = np.ones(len(row_ind), dtype=int)
     connectivity_matrix = csr_matrix(
-        (data, (row_ind, col_ind)), shape=(num_nodes, element_table.shape[0])
+        (data, (row_ind, col_ind)), shape=(num_nodes, n_elements)
     )
     return connectivity_matrix
 
@@ -464,75 +595,68 @@ def _get_node_centered_data(
     element_coordinates: np.ndarray,
     data: np.ndarray,
     extrapolate: bool = True,
+    conforming: list[NDArray[np.int64]] | None = None,
 ) -> np.ndarray:
-    """convert cell-centered data to node-centered by pseudo-laplacian method."""
-    nc = node_coordinates
-    elem_table, ec, data = _create_tri_only_element_table(
-        nc, element_table, element_coordinates, data
-    )
-    connectivity_matrix = _create_node_element_matrix(elem_table, nc.shape[0])
+    """Node values from Element values, by the pseudo-Laplacian weights.
 
-    node_centered_data = np.zeros(shape=nc.shape[0])
-    for n in range(connectivity_matrix.shape[0]):
-        item = connectivity_matrix.getrow(n).indices
-        I = ec[item][:, :2] - nc[n][:2]
-        I2 = (I**2).sum(axis=0)
-        Ixy = (I[:, 0] * I[:, 1]).sum(axis=0)
-        lamb = I2[0] * I2[1] - Ixy**2
-        omega = np.zeros(1)
-        if lamb > 1e-10 * (I2[0] * I2[1]):
-            # Standard case - Pseudo
-            lambda_x = (Ixy * I[:, 1] - I2[1] * I[:, 0]) / lamb
-            lambda_y = (Ixy * I[:, 0] - I2[0] * I[:, 1]) / lamb
-            omega = 1.0 + lambda_x * I[:, 0] + lambda_y * I[:, 1]
-            if not extrapolate:
-                omega[np.where(omega > 2)] = 2
-                omega[np.where(omega < 0)] = 0
-        if omega.sum() > 0:
-            node_centered_data[n] = np.sum(omega * data[item]) / np.sum(omega)
-        else:
-            # We did not succeed using pseudo laplace procedure, use inverse distance instead
-            InvDis = [
-                1 / np.hypot(case[0], case[1]) for case in ec[item][:, :2] - nc[n][:2]
-            ]
-            node_centered_data[n] = np.sum(InvDis * data[item]) / np.sum(InvDis)
+    Holmes & Connell (1989), AIAA 89-1932, as ported from DHI.Mesh
+    `MeshNodeInterpolation`. Where three or more Elements
+    surround a Node, the weights give the value at the Node of the plane that
+    best fits, by least squares, the Element values at the Element centres.
+    Without `extrapolate` the weights are limited to 0-2. With fewer than three
+    Elements, or weights summing to zero, it is an inverse-distance average.
+    A Node that belongs to no Element gets 0, with a warning.
 
-    return node_centered_data
+    With Hanging nodes, `conforming` gives every Element around a Hanging
+    node, so each Element is used whole, with its own center.
+    """
+    n_nodes = node_coordinates.shape[0]
+    table = element_table if conforming is None else conforming
+    pairs = _create_node_element_matrix(table, n_nodes).tocoo()
+    node, elem = pairs.row, pairs.col
+
+    def per_node(v: np.ndarray) -> np.ndarray:
+        return np.bincount(node, weights=v, minlength=n_nodes)
+
+    dx = element_coordinates[elem, 0] - node_coordinates[node, 0]
+    dy = element_coordinates[elem, 1] - node_coordinates[node, 1]
+    n_elements = np.bincount(node, minlength=n_nodes)
+    Ixx, Iyy, Ixy = per_node(dx * dx), per_node(dy * dy), per_node(dx * dy)
+    Rx, Ry = per_node(dx), per_node(dy)
+
+    lamb = Ixx * Iyy - Ixy**2
+    plane = (n_elements >= 3) & (lamb > 1e-10 * (Ixx * Iyy))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lambda_x = np.where(plane, (Ixy * Ry - Iyy * Rx) / lamb, 0.0)
+        lambda_y = np.where(plane, (Ixy * Rx - Ixx * Ry) / lamb, 0.0)
+    omega = 1.0 + lambda_x[node] * dx + lambda_y[node] * dy
+    if not extrapolate:
+        omega = omega.clip(0.0, 2.0)
+    omega = np.where(plane[node], omega, 0.0)
+
+    use_inverse_distance = per_node(omega) <= 1e-10
+    with np.errstate(divide="ignore", invalid="ignore"):
+        omega = np.where(use_inverse_distance[node], 1 / np.hypot(dx, dy), omega)
+        node_values = per_node(omega * data[elem]) / per_node(omega)
+
+    no_elements = n_elements == 0
+    if no_elements.any():
+        warnings.warn(
+            f"{no_elements.sum()} Node(s) belong to no Element; their value is 0",
+            UserWarning,
+            stacklevel=3,
+        )
+        node_values[no_elements] = 0.0
+    return node_values
 
 
-def _create_tri_only_element_table(
-    node_coordinates: np.ndarray,
-    element_table: np.ndarray,
-    element_coordinates: np.ndarray,
-    data: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Convert quad/tri mesh to pure tri-mesh."""
+def _create_tri_only_element_table(element_table: np.ndarray) -> np.ndarray:
+    """Split each quad into two triangles, for a triangulation."""
     if _is_tri_only(element_table):
-        # already tri-only? just convert to 2d array
-        return np.stack(element_table), element_coordinates, data  # type: ignore
-
-    ec = element_coordinates.copy()
-
-    elem_table = [list(element_table[i]) for i in range(len(element_table))]
-    tmp_elmnt_nodes = elem_table.copy()
-    for el, item in enumerate(tmp_elmnt_nodes):
-        if len(item) == 4:
-            elem_table.pop(el)  # remove quad element
-
-            # insert two new tri elements in table
-            elem_table.insert(el, item[:3])
-            tri2_nodes = [item[i] for i in [2, 3, 0]]
-            elem_table.append(tri2_nodes)
-
-            # new center coordinates for new tri-elements
-            ec[el] = node_coordinates[item[:3]].mean(axis=1)
-            tri2_ec = node_coordinates[tri2_nodes].mean(axis=1)
-            ec = np.append(ec, tri2_ec.reshape(1, -1), axis=0)
-
-            # use same data in two new tri elements
-            data = np.append(data, data[el])
-
-    return np.asarray(elem_table), ec, data
+        return np.stack(element_table)  # type: ignore
+    tris = [e for e in element_table if len(e) == 3]
+    quads = np.stack([e for e in element_table if len(e) == 4])
+    return np.vstack([*tris, quads[:, [0, 1, 2]], quads[:, [2, 3, 0]]])
 
 
 def _cbar_extend(
