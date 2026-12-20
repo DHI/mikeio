@@ -1,6 +1,6 @@
 from __future__ import annotations
 import warnings
-from typing import Any, TYPE_CHECKING, Sequence
+from typing import Any, Protocol, TYPE_CHECKING, Sequence
 
 from matplotlib.figure import Figure
 import numpy as np
@@ -16,6 +16,26 @@ from ..spatial import GeometryUndefined, Grid1D, GeometryFM2D
 
 if TYPE_CHECKING:
     from ..dataset import DataArray, Dataset
+
+
+class Plotter(Protocol):
+    """Call interface common to every DataArray plotter.
+
+    ``DataArray.plot`` is one of the geometry-specific plotters below, chosen
+    at construction. They all plot the data when called; the methods that only
+    some geometries have (``mesh``, ``pcolormesh``, ``contourf``, ...) are
+    reached through ``__getattr__`` and stay dynamically typed. Typing-only:
+    not exported and not part of the public API (ADR-012).
+    """
+
+    def __call__(
+        self,
+        ax: Axes | None = None,
+        figsize: tuple[float, float] | None = None,
+        **kwargs: Any,
+    ) -> Axes: ...
+
+    def __getattr__(self, name: str) -> Any: ...
 
 
 class DataArrayPlotter:

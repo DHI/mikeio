@@ -676,7 +676,7 @@ def test_shaded_plot_triangulates_the_domain(m: Mesh) -> None:
         ax = da.plot(plot_type="shaded", show_outline=False)
     (mesh,) = [c for c in ax.collections if type(c).__name__ == "TriMesh"]
     plt.close("all")
-    tri = mesh._triangulation  # no public accessor in matplotlib
+    tri = getattr(mesh, "_triangulation")  # no public accessor in matplotlib
 
     p = np.column_stack([tri.x, tri.y])[tri.triangles]
     ab, ac = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]

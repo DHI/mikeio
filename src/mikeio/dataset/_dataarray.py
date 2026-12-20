@@ -16,6 +16,7 @@ from typing import (
     Union,
     Literal,
     TYPE_CHECKING,
+    cast,
     overload,
     Callable,
 )
@@ -59,6 +60,7 @@ from ..spatial._FM_geometry_layered import GeometryFMLayered
 
 from ._z_accessor import NullZAccessor, ZAccessor
 from ._data_plot import (
+    Plotter,
     DataArrayPlotter,
     DataArrayPlotterFM,
     DataArrayPlotterGrid1D,
@@ -144,6 +146,7 @@ class DataArray:
     """
 
     deletevalue = 1.0e-35
+    plot: Plotter
 
     def __init__(
         self,
@@ -268,9 +271,9 @@ class DataArray:
         if problems:
             raise ValueError(", ".join(problems))
 
-    def _get_plotter_by_geometry(self) -> Any:
+    def _get_plotter_by_geometry(self) -> Plotter:
         # TODO: this is explicit, but with consistent naming, we could create this mapping automatically
-        PLOTTER_MAP: Any = {
+        PLOTTER_MAP: dict[type[Any], type[DataArrayPlotter]] = {
             GeometryFMVerticalProfile: DataArrayPlotterFMVerticalProfile,
             GeometryFMVerticalColumn: DataArrayPlotterFMVerticalColumn,
             GeometryFMPointSpectrum: DataArrayPlotterPointSpectrum,
@@ -283,7 +286,7 @@ class DataArray:
         }
 
         plotter = PLOTTER_MAP.get(type(self.geometry), DataArrayPlotter)
-        return plotter(self)
+        return cast(Plotter, plotter(self))
 
     def _get_z_accessor_by_geometry(self) -> ZAccessor | NullZAccessor:
         # Mirrors _get_plotter_by_geometry: dispatch on geometry type.

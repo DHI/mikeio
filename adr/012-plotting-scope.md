@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11
+**Amended:** 2026-12, a typing-only `Plotter` Protocol is permitted (see *Scope of alignment*).
 
 Amends [ADR-006](006-matplotlib-style-plotting.md).
 
@@ -38,7 +39,7 @@ and returns the matplotlib `Axes`. `add_colorbar` appears only on methods that d
 
 Flexible-mesh maps additionally name `cmap`, `vmin`, `vmax`, `levels`, `show_mesh` and `show_outline`. An FM map is several matplotlib calls (patches or tricontour, colorbar, optional mesh and outline overlays) that have to share one colour normalisation. `PatchCollection` has no `levels` argument, so plain passthrough can't do this. Spectrum plots additionally name `r_as_periods`, which needs knowledge of the spectral geometry.
 
-**Scope of alignment.** Names, argument order and the shared aspect/label code are aligned across the existing plotters (#969). New plotters (for `Grid1D`, `Grid3D`, vertical columns, spectral geometries) and a `Plotter` Protocol are not added. They would grow the API, not streamline it.
+**Scope of alignment.** Names, argument order and the shared aspect/label code are aligned across the existing plotters (#969). New plotters (for `Grid1D`, `Grid3D`, vertical columns, spectral geometries) are not added. They would grow the API, not streamline it. A typing-only `Plotter` Protocol (`mikeio.dataset._data_plot.Plotter`) is permitted: it gives `DataArray.plot` a type without adding runtime API, and the geometry-specific methods stay dynamically typed through `__getattr__`.
 
 **Dependency.** matplotlib remains a required dependency. Making it optional would add an import guard, a code path without matplotlib, and a CI job to test that path.
 
@@ -71,7 +72,7 @@ Changed in 4.0 without deprecation, since nothing raises a warning:
 
 - **Remove only what is little used and costly** (the first draft of this ADR): Keeps cheap duplicates such as `plot_type=` alongside the methods, which is what confuses users.
 - **Keep only thin wrappers over a single matplotlib call**: Removes flexible-mesh plotting, which is the main reason MIKE IO has plotting at all.
-- **Complete #969 including new plotters and a Protocol**: Makes the surface uniform by growing it.
+- **Complete #969 including new plotters and a runtime `Plotter`**: Makes the surface uniform by growing it.
 - **matplotlib as an optional extra**: See *Dependency*.
 
 ## Consequences
