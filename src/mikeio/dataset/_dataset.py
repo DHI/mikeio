@@ -799,6 +799,8 @@ class Dataset:
 
     def _deprecated_item_attribute(self, name: str) -> DataArray:
         """Item access as `ds.Surface_elevation`, deprecated in favour of `ds["..."]`."""
+        # In 4.0 the warning below becomes a raise with the same message; the
+        # lookup stays so users who skipped 3.7 are told what to write (ADR-015).
         if name in self._data_vars:
             match = name
         else:

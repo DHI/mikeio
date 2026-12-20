@@ -72,27 +72,16 @@ mikeio.set_options(display_max_items=10)
 
 ## {{< fa filter >}} Selecting items
 
-Selecting a specific item "itemA" (at position 0) from a Dataset ds can be done with:
+Items are selected by name, as in pandas and xarray:
 
-* `ds[["itemA"]]` - returns a new Dataset with "itemA"
-* `ds["itemA"]` - returns "itemA" DataArray
-* `ds[[0]]` - returns a new Dataset with "itemA" 
-* `ds[0]` - returns "itemA" DataArray
-* `ds.itemA` - returns "itemA" DataArray
-
-We recommend to use *named* items for readability. 
+* `ds["itemA"]` - returns the "itemA" DataArray
+* `ds[["itemA", "itemC"]]` - returns a new Dataset with "itemA" and "itemC", in that order
 
 ```{python}
-ds.Surface_elevation
+ds["Surface elevation"]
 ```
 
-Negative index e.g. ds[-1] can also be used to select from the end. 
-Several items ("itemA" at 0 and "itemC" at 2) can be selected with the notation:
-
-* `ds[["itemA", "itemC"]]`
-* `ds[[0, 2]]`
-
-Note that this behavior is similar to pandas and xarray.
+The item names are in `ds.names`. Attribute access, `ds.Surface_elevation`, is deprecated and removed in MIKE IO 4.0; see the [4.0 release plan](../release-4.0.qmd).
 
 
 ## {{< fa calendar >}} Temporal selection
@@ -161,7 +150,7 @@ ds
 1. Create a copy of the DataArray
 
 ```{python}
-ws2 = ds.Wind_speed.copy()
+ws2 = ds["Wind speed"].copy()
 ws2.plot.hist();
 ```
 

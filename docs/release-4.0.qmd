@@ -10,13 +10,15 @@ MIKE IO 4.0 will be released in **March 2027**.
 
 **4.0 removes only what a released 3.x version has already warned about.** Every change in 4.0 is announced first by a `FutureWarning` in 3.x that names the replacement. If your code runs on the last 3.x release without a `FutureWarning` from MIKE IO, it runs on 4.0.
 
+If you go straight from an older 3.x to 4.0, the old spelling fails with an error that names the replacement, the same one the warning named, e.g. `ds.Surface_elevation` raises `AttributeError` telling you to use `ds["Surface elevation"]`.
+
 Bugs that produce wrong results are not held back for 4.0; they are fixed in 3.x as they are found.
 
 ## Schedule
 
 | When | Release | What happens |
 |------|---------|--------------|
-| February 2027 | 3.7.0 | Every 4.0 change warns, and the [migration guide](#migrating) is published. |
+| January 2027 | 3.7.0 | Every 4.0 change warns, and the [migration guide](#migrating) is published. |
 | March 2027 | 4.0.0 | Deprecated code is removed; the warnings become errors. |
 
 A change that misses 3.7.0 does not go into 4.0; it waits for a later major release.
@@ -80,7 +82,7 @@ Which other changes go into 4.0 is still being decided. Each one is added as a w
 
 **Now:** 3.6 already warns about the changes listed under [Already deprecated](#already-deprecated). Replace them as you meet them.
 
-**When 3.7.0 is out (February 2027):**
+**When 3.7.0 is out (January 2027):**
 
 1. Upgrade:
 

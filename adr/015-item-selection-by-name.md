@@ -42,6 +42,18 @@ is part of the file's contract.
 - Attribute access goes through `__getattr__`, defined only at runtime. Names from
   other libraries (`keys`, `data_vars`, `columns`, `variables`, `values`, `drop`,
   `drop_vars`) raise `AttributeError` with a hint, and keep doing so after 4.0.
+- In 4.0 every removed spelling still fails with the replacement its 3.7 warning
+  named, because users who skip 3.7 never see the warning. The hint stays through
+  4.x:
+  - `ds.Surface_elevation`: `__getattr__` keeps matching item names and raises
+    `AttributeError` naming `ds["Surface elevation"]`, rather than falling through
+    to the generic "no attribute" error.
+  - `ds[0:2]` and `ds[0] = da`: `TypeError` naming the selection by name.
+  - Removed methods (`insert`, `remove`, `Dfs0.to_dataframe`,
+    `Dfsu.get_overset_grid`) keep their `@deprecated` stub, whose body raises with
+    the same message, so type checkers flag them and the runtime error explains.
+  - The 3.7 tests that match the warning text switch from `pytest.warns` to
+    `pytest.raises` with the same `match`, so the hint cannot be dropped silently.
 
 ADR-009 said `DeprecationWarning`. This ADR uses `FutureWarning`, as the 4.0 release
 plan does, because Python hides `DeprecationWarning` outside `__main__` and tests.
