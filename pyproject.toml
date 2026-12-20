@@ -117,6 +117,7 @@ exclude = [
     "^roadmap/",
 ]
 python_version = "3.13"
+enable_error_code = ["deprecated"]
 warn_return_any = false
 allow_redefinition = true
 warn_unreachable = true

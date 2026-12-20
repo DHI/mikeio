@@ -117,7 +117,8 @@ def test_setitem_by_name_replaces_in_place_of_existing_item(ds1: Dataset) -> Non
 
 def test_setitem_by_position_keeps_the_name_at_that_position(ds1: Dataset) -> None:
     bar = ds1["Bar"]
-    ds1[0] = bar
+    with pytest.warns(FutureWarning, match=r'ds\["Foo"\] = '):
+        ds1[0] = bar  # type: ignore[deprecated]
 
     assert ds1.names == ["Foo", "Bar"]
     assert ds1["Foo"].name == "Foo"
@@ -134,61 +135,131 @@ def test_constructor_from_mapping_does_not_rename_source(ds1: Dataset) -> None:
 
 
 def test_insert(ds1: Dataset) -> None:
-    da = ds1[0].copy()
+    da = ds1["Foo"].copy()
     da.name = "Baz"
 
-    ds1.insert(2, da)
-    assert len(ds1) == 3
-    assert ds1.names == ["Foo", "Bar", "Baz"]
-    assert ds1[-1] == da
+    with pytest.warns(FutureWarning, match=r"mikeio.Dataset\(\[\*ds, da\]\)"):
+        ds1.insert(1, da)  # type: ignore[deprecated]
+    assert ds1.names == ["Foo", "Baz", "Bar"]
 
 
 def test_insert_bad_index(ds1: Dataset) -> None:
-    da = ds1[0].copy()
+    da = ds1["Foo"].copy()
     da.name = "Baz"
-    assert len(ds1) == 2
-    with pytest.raises(IndexError):
-        ds1[2] = da
+    with pytest.warns(FutureWarning), pytest.raises(IndexError):
+        ds1[2] = da  # type: ignore[deprecated]
 
     # inserting at high index is consistent list.insert
-    ds1.insert(999, da)
+    with pytest.warns(FutureWarning):
+        ds1.insert(999, da)  # type: ignore[deprecated]
     assert len(ds1) == 3
+
+
+def test_insert_replacement_sets_order_by_selection(ds1: Dataset) -> None:
+    da = ds1["Foo"].copy()
+    da.name = "Baz"
+
+    ds = mikeio.Dataset([*ds1, da])[["Foo", "Baz", "Bar"]]
+
+    assert ds.names == ["Foo", "Baz", "Bar"]
 
 
 def test_remove(ds1: Dataset) -> None:
     ds2 = ds1.copy()
-    ds1.remove(-1)
-    assert len(ds1) == 1
+    with pytest.warns(FutureWarning, match=r'ds\[\["a", "b"\]\]'):
+        ds1.remove(-1)  # type: ignore[deprecated]
     assert ds1.names == ["Foo"]
 
-    ds1.remove("Foo")
-    with pytest.raises(KeyError):
-        ds1.remove("Foo")
-    assert len(ds1) == 0
+    with pytest.warns(FutureWarning), pytest.raises(KeyError):
+        ds1.remove("Bar")  # type: ignore[deprecated]
 
-    # idiomatic Python uses del
-    del ds2["Foo"]
-    assert "Foo" not in ds2.names
+    with pytest.warns(FutureWarning, match=r"del ds\[\.\.\.\]"):
+        del ds2["Foo"]  # type: ignore[deprecated]
+    assert ds2.names == ["Bar"]
 
 
-def test_index_with_attribute() -> None:
-    nt = 10
-    d = np.zeros([nt, 100, 30]) + 1.0
-    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=nt)
+def test_remove_replacement_selects_items_to_keep(ds1: Dataset) -> None:
+    assert ds1[["Foo"]].names == ["Foo"]
+    assert ds1.names == ["Foo", "Bar"]
 
-    da1 = mikeio.DataArray(name="Foo", data=d, time=time)
-    da2 = mikeio.DataArray(name="Bar", data=d.copy(), time=time)
-    data = [da1, da2]
-    ds = mikeio.Dataset(data)
-    assert ds["Foo"].name == "Foo"
-    assert ds.Bar.name == "Bar"  # type: ignore
 
-    assert ds["Foo"] is ds.Foo  # type: ignore
+def test_item_attribute_access_is_deprecated() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+    ds = mikeio.Dataset(
+        [mikeio.DataArray(name="Surface elevation", data=np.ones(3), time=time)]
+    )
 
-    ds["Foo"] = ds.Foo + 2.0  # type: ignore
-    assert (
-        ds["Foo"] is ds.Foo  # type: ignore
-    )  # This is now modfied, but both methods points to the same object
+    with pytest.warns(
+        FutureWarning, match=r'Use ds\["Surface elevation"\] instead'
+    ) as w:
+        da = ds.Surface_elevation  # type: ignore[attr-defined]
+
+    assert da is ds["Surface elevation"]
+    assert w[0].filename == __file__  # attributed to the caller, not MIKE IO
+
+
+def test_item_attribute_access_exact_name_wins() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+    ds = mikeio.Dataset([mikeio.DataArray(name="Foo", data=np.ones(3), time=time)])
+
+    with pytest.warns(FutureWarning, match=r'ds\["Foo"\]'):
+        assert ds.Foo is ds["Foo"]  # type: ignore[attr-defined]
+
+
+def test_item_attribute_access_ambiguous_safe_name_raises() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+    ds = mikeio.Dataset(
+        [
+            mikeio.DataArray(name="U velocity", data=np.ones(3), time=time),
+            mikeio.DataArray(name="U-velocity", data=np.ones(3), time=time),
+        ]
+    )
+
+    with pytest.raises(AttributeError, match="could be any of"):
+        ds.U_velocity  # type: ignore[attr-defined]
+
+
+def test_unknown_attribute_error_points_to_names(ds1: Dataset) -> None:
+    with pytest.raises(AttributeError, match=r"ds.names"):
+        ds1.Fooo  # type: ignore[attr-defined]
+    assert not hasattr(ds1, "Fooo")
+
+
+@pytest.mark.parametrize(
+    "name, hint",
+    [
+        ("keys", "ds.names"),
+        ("data_vars", "ds.names"),
+        ("columns", "ds.names"),
+        ("variables", "ds.names"),
+        ("values", r"ds.to_numpy\(\)"),
+        ("drop", r'ds\[\["a", "b"\]\]'),
+        ("drop_vars", r'ds\[\["a", "b"\]\]'),
+    ],
+)
+def test_attributes_from_other_libraries_raise_with_hint(
+    ds1: Dataset, name: str, hint: str
+) -> None:
+    with pytest.raises(AttributeError, match=hint):
+        getattr(ds1, name)
+
+
+def test_item_named_like_foreign_attribute_is_not_reachable_as_attribute() -> None:
+    time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
+    ds = mikeio.Dataset([mikeio.DataArray(name="values", data=np.ones(3), time=time)])
+
+    with pytest.raises(AttributeError, match=r"to_numpy"):
+        ds.values  # type: ignore[attr-defined]
+    assert ds["values"].name == "values"
+
+
+def test_dataset_pickles_and_copies(ds1: Dataset) -> None:
+    import copy
+    import pickle
+
+    for ds in (pickle.loads(pickle.dumps(ds1)), copy.deepcopy(ds1), copy.copy(ds1)):
+        assert ds.names == ["Foo", "Bar"]
+        assert ds["Foo"].to_numpy()[0, 0] == ds1["Foo"].to_numpy()[0, 0]
 
 
 def test_item_named_like_reserved_property(tmp_path: Path) -> None:
@@ -237,7 +308,7 @@ def test_item_named_like_instance_attr() -> None:
     da = mikeio.DataArray(name="Foo", data=np.ones(3), time=time)
 
     ds = mikeio.Dataset([da])
-    # add an item named "plot" after construction (routes through _set_name_attr)
+    # add an item named "plot" after construction
     ds["plot"] = mikeio.DataArray(name="plot", data=np.zeros(3), time=time)
 
     # the item is reachable via indexing
@@ -266,8 +337,7 @@ def test_aggregate_over_items_produces_method_named_item() -> None:
 
 
 def test_rename_item_into_reserved_name() -> None:
-    # rename routes through _del_name_attr (old name) and _set_name_attr (new
-    # name); renaming an item to a method-like name must not shadow the method.
+    # Renaming an item to a method-like name must not shadow the method.
     time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
     ds = mikeio.Dataset([mikeio.DataArray(name="Foo", data=np.ones(3), time=time)])
 
@@ -278,10 +348,8 @@ def test_rename_item_into_reserved_name() -> None:
 
 
 def test_init_instance_attrs_are_collision_protected() -> None:
-    # Drift guard: every non-item attribute __init__ sets on the instance (plot,
-    # title, ...) must be protected from being clobbered by an item of the same
-    # name. The reservation list is maintained by hand; if a new instance
-    # attribute is added to __init__ without reserving it, this test fails.
+    # Every attribute __init__ sets on the instance (plot, title, ...) must win
+    # over an item of the same name.
     time = pd.date_range(start=datetime(2000, 1, 1), freq="s", periods=3)
     base = mikeio.Dataset([mikeio.DataArray(name="Foo", data=np.ones(3), time=time)])
     # instance attributes that are not the item dict and not items themselves
@@ -491,7 +559,8 @@ def test_select_multiple_items_by_index(ds3: Dataset) -> None:
 def test_select_multiple_items_by_slice(ds3: Dataset) -> None:
     assert len(ds3) == 3  # Length of a dataset is the number of items
 
-    newds = ds3[:2]
+    with pytest.warns(FutureWarning, match=r"ds\[\[\'Foo\', \'Bar\'\]\]"):
+        newds = ds3[:2]  # type: ignore[deprecated]
     assert len(newds) == 2
     assert newds.items[0].name == "Foo"
     assert newds.items[1].name == "Bar"
@@ -715,13 +784,13 @@ def test_modify_selected_variable() -> None:
     items = [ItemInfo("Foo")]
     ds = mikeio.Dataset.from_numpy([np.zeros((nt, 10))], time, items)
 
-    assert ds.Foo.to_numpy()[0, 0] == 0.0  # type: ignore
+    assert ds["Foo"].to_numpy()[0, 0] == 0.0
 
-    foo = ds.Foo  # type: ignore
+    foo = ds["Foo"]
     foo_mod = foo + 1.0
 
     ds["Foo"] = foo_mod
-    assert ds.Foo.to_numpy()[0, 0] == 1.0  # type: ignore
+    assert ds["Foo"].to_numpy()[0, 0] == 1.0
 
 
 def test_ptp_deprecated() -> None:
@@ -1321,13 +1390,10 @@ def test_concat_by_time_2() -> None:
     assert ds4.is_equidistant
 
 
-def test_renamed_dataset_has_updated_attributes(ds1: mikeio.Dataset) -> None:
-    assert hasattr(ds1, "Foo")
-    assert isinstance(ds1.Foo, mikeio.DataArray)
+def test_renamed_dataset_has_updated_names(ds1: mikeio.Dataset) -> None:
     ds2 = ds1.rename(dict(Foo="Baz"))
-    assert not hasattr(ds2, "Foo")
-    assert hasattr(ds2, "Baz")
-    assert isinstance(ds2.Baz, mikeio.DataArray)
+    assert "Foo" not in ds2
+    assert isinstance(ds2["Baz"], mikeio.DataArray)
 
 
 def test_merge_by_item() -> None:
@@ -1581,13 +1647,12 @@ def test_interp_na() -> None:
     ds = mikeio.Dataset([da, da2])
 
     dsi = ds.interp_na()
-    assert np.isnan(dsi[0].to_numpy()[0])
-    assert dsi.Foo.to_numpy()[2] == pytest.approx(2.0)  # type: ignore
-    assert np.isnan(dsi.Foo.to_numpy()[0])  # type: ignore
+    assert np.isnan(dsi["Foo"].to_numpy()[0])
+    assert dsi["Foo"].to_numpy()[2] == pytest.approx(2.0)
 
     dsi = ds.interp_na(fill_value="extrapolate")
-    assert dsi.Foo.to_numpy()[0] == pytest.approx(0.0)  # type: ignore
-    assert dsi.Bar.to_numpy()[2] == pytest.approx(4.0)  # type: ignore
+    assert dsi["Foo"].to_numpy()[0] == pytest.approx(0.0)
+    assert dsi["Bar"].to_numpy()[2] == pytest.approx(4.0)
 
 
 def test_plot_scatter() -> None:

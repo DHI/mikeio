@@ -58,6 +58,22 @@ These warn in 3.6 and are removed in 4.0.
 | `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
 | `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
 
+## Deprecated in 3.7.0 {#deprecated-3-7}
+
+### Selecting items
+
+Items are selected by name, as in xarray and pandas. The structure of a Dataset (which items, in which order) is changed by building a new one; see [ADR-015](https://github.com/DHI/mikeio/blob/main/adr/015-item-selection-by-name.md).
+
+| Deprecated | Use instead |
+|---|---|
+| `ds.Surface_elevation` | `ds["Surface elevation"]` |
+| `ds[0:2]` | `ds[["Surface elevation", "U velocity"]]` |
+| `ds[0] = da` | `ds["Surface elevation"] = da` |
+| `ds.insert(1, da)` | `mikeio.Dataset([*ds, da])[["a", "new", "b"]]`: the list sets the order |
+| `ds.remove("b")`, `del ds["b"]` | `ds[["a", "c"]]`: select the items to keep |
+| `Dfs0(f).to_dataframe()` | `mikeio.read(f).to_dataframe()` |
+| `dfs.get_overset_grid()` on dfsu | `dfs.geometry.get_overset_grid()` |
+
 Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, open an [issue](https://github.com/DHI/mikeio/issues).
 
 ## Preparing for 4.0 {#migrating}

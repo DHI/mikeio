@@ -29,6 +29,7 @@ from ..eum import TimeStepUnit, ItemInfoList
 from .._time import DateTimeSelector
 from .._options import _item_txt
 from .._path import normalize_output_path, normalize_path
+from warnings import deprecated
 
 
 def write_dfs0(
@@ -242,6 +243,11 @@ class Dfs0:
 
         raise TypeError("Dfs files only support float or double")
 
+    @deprecated(
+        "Dfs0.to_dataframe() is deprecated and will be removed in MIKE IO 4.0. "
+        "Use mikeio.read(filename).to_dataframe() instead.",
+        category=FutureWarning,
+    )
     def to_dataframe(self, unit_in_name: bool = False) -> pd.DataFrame:
         """Read data from the dfs0 file and return a Pandas DataFrame.
 
@@ -252,6 +258,11 @@ class Dfs0:
         Returns
         -------
         pd.DataFrame
+
+        Notes
+        -----
+        Deprecated, will be removed in MIKE IO 4.0. Use
+        `mikeio.read(filename).to_dataframe()` instead.
 
         """
         ds = self.read()

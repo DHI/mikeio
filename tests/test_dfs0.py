@@ -179,15 +179,13 @@ def test_write_non_equidistant_calendar(tmp_path: Path) -> None:
 
 
 def test_read_equidistant_dfs0_to_dataframe_unit_in_name() -> None:
-    dfs = Dfs0("tests/testdata/random.dfs0")
-    df = dfs.to_dataframe(unit_in_name=True)
+    df = mikeio.read("tests/testdata/random.dfs0").to_dataframe(unit_in_name=True)
 
     assert "meter" in df.columns[0]
 
 
 def test_read_nonequidistant_dfs0_to_dataframe_no_freq() -> None:
-    dfs = Dfs0("tests/testdata/da_diagnostic.dfs0")
-    df = dfs.to_dataframe()
+    df = mikeio.read("tests/testdata/da_diagnostic.dfs0").to_dataframe()
 
     assert df.index.freq is None
 
@@ -527,12 +525,14 @@ def test_read_dfs0_single_item_read_by_name() -> None:
     assert repr(res.items[0].unit) == "meter"
 
 
-def test_read_dfs0_to_dataframe() -> None:
+def test_dfs0_to_dataframe_is_deprecated() -> None:
     dfs0file = r"tests/testdata/random.dfs0"
 
     dfs = Dfs0(dfs0file)
-    df = dfs.to_dataframe()
+    with pytest.warns(FutureWarning, match=r"mikeio.read\(filename\).to_dataframe\(\)"):
+        df = dfs.to_dataframe()  # type: ignore[deprecated]
 
+    pd.testing.assert_frame_equal(df, mikeio.read(dfs0file).to_dataframe())
     assert np.isnan(df[df.columns[0]].iloc[2])
 
 
@@ -719,7 +719,7 @@ def test_read_dfs0_with_non_unique_item_names() -> None:
     assert ds["Untitled"].values[0] == pytest.approx(1.0)
 
     assert ds["Untitled_3"].values[0] == pytest.approx(0.0)
-    assert np.isnan(ds.Untitled_3.values[1])  # type: ignore
+    assert np.isnan(ds["Untitled_3"].values[1])
 
 
 def test_non_equidistant_time_can_read_correctly_with_open() -> None:
