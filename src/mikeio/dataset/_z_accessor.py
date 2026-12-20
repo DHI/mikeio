@@ -26,7 +26,7 @@ class ZAccessor:
     ```python
     import mikeio
     ds = mikeio.read("oresund_sigma_z.dfsu")
-    da = ds[0]
+    da = ds["Temperature"]
     zn = da.z.nodes      # (n_time, n_nodes)
     ze = da.z.elements   # (n_time, n_elements) — mean of each element's node z's
     ```

@@ -684,7 +684,7 @@ class DataArray:
         Examples
         --------
         ```{python}
-        da = mikeio.read("../data/europe_wind_long_lat.dfs2")[0]
+        da = mikeio.read("../data/europe_wind_long_lat.dfs2")["Mean Sea Level Pressure"]
         da
         ```
 
@@ -870,7 +870,7 @@ class DataArray:
         Examples
         --------
         ```{python}
-        da = mikeio.read("../data/random.dfs1")[0]
+        da = mikeio.read("../data/random.dfs1")["testing water level"]
         da
         ```
         ```{python}
@@ -1335,8 +1335,8 @@ class DataArray:
         Examples
         --------
         ```{python}
-        da1 = mikeio.read("../data/HD2D.dfsu", time=[0,1])[0]
-        da2 = mikeio.read("../data/HD2D.dfsu", time=[2,3])[0]
+        da1 = mikeio.read("../data/HD2D.dfsu", time=[0,1])["Surface elevation"]
+        da2 = mikeio.read("../data/HD2D.dfsu", time=[2,3])["Surface elevation"]
         da1.time
         ```
 

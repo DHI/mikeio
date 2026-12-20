@@ -14,7 +14,7 @@ The geometry tells you which one you have, and `is_spectral` distinguishes these
 import numpy as np
 import mikeio
 
-da = mikeio.read("../data/spectra/pt_spectra.dfsu")[0]
+da = mikeio.read("../data/spectra/pt_spectra.dfsu")["Point 1: Energy density"]
 da
 ```
 
@@ -73,7 +73,7 @@ da.plot(title="Hm0 on a line crossing the domain");
 For an area file the default plot is again the integrated Hm0, over the mesh:
 
 ```{python}
-da = mikeio.read("../data/spectra/area_spectra.dfsu", items="Energy density")[0]
+da = mikeio.read("../data/spectra/area_spectra.dfsu", items="Energy density")["Energy density"]
 da.plot();
 ```
 
@@ -100,7 +100,7 @@ ax.set_rmax(10);
 A file need not carry both axes. Frequency spectra have no directions, and directional spectra have no frequencies; `n_frequencies` and `n_directions` report which case you are in, one of them being zero.
 
 ```{python}
-da = mikeio.read("../data/spectra/pt_freq_spectra.dfsu")[0]
+da = mikeio.read("../data/spectra/pt_freq_spectra.dfsu")["Point 1: Directional integrated energy d"]
 da.geometry.n_frequencies, da.geometry.n_directions
 ```
 
@@ -113,7 +113,7 @@ da.sel(time="2017-10-27 02:00").plot();
 The reverse case, a directional spectrum with no frequency axis:
 
 ```{python}
-da = mikeio.read("../data/spectra/line_dir_spectra.dfsu")[0]
+da = mikeio.read("../data/spectra/line_dir_spectra.dfsu")["Frequency integrated energy density"]
 da.geometry.n_frequencies, da.geometry.n_directions
 ```
 
