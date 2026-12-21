@@ -182,7 +182,6 @@ class DataArray:
 
         self.item = self._parse_item(item=item, name=name, type=type, unit=unit)
         self._zn = self._parse_zn(zn, self.geometry, self.n_timesteps)
-        self.plot = self._get_plotter_by_geometry()
         self.z: ZAccessor | NullZAccessor = self._get_z_accessor_by_geometry()
 
     @staticmethod
@@ -267,6 +266,11 @@ class DataArray:
 
         if problems:
             raise ValueError(", ".join(problems))
+
+    @property
+    def plot(self) -> Any:
+        """Plot the DataArray according to its geometry, e.g. `da.plot()` or `da.plot.contourf()`."""
+        return self._get_plotter_by_geometry()
 
     def _get_plotter_by_geometry(self) -> Any:
         # TODO: this is explicit, but with consistent naming, we could create this mapping automatically
