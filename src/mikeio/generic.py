@@ -29,12 +29,10 @@ from mikecore.DfsFile import (
 )
 from mikecore.DfsFileFactory import DfsFileFactory
 from mikecore.eum import eumQuantity
-from tqdm import tqdm, trange
 
 import mikeio
 
 from ._version import __dfs_version__
-from ._options import _show_progress
 from .dataset import Dataset
 from .dfs._dfs import _get_item_info, _opened, _valid_item_numbers
 from .eum import EUMType, EUMUnit, ItemInfo
@@ -204,7 +202,7 @@ def scale(
 
         deletevalue = dfs.FileInfo.DeleteValueFloat
 
-        for timestep in trange(n_time_steps, disable=not _show_progress()):
+        for timestep in range(n_time_steps):
             for item in range(n_items):
                 itemdata = dfs.ReadItemTimeStep(item_numbers[item] + 1, timestep)
                 time = itemdata.Time
@@ -252,34 +250,28 @@ def fill_corrupt(
 
         reads = [(t, item) for t in range(n_time_steps) for item in range(n_items)]
         next_read = 0
-        with tqdm(total=n_time_steps, disable=not _show_progress()) as progress:
-            while next_read < len(reads):
-                # A failed read leaves the handle unusable: its block is closed
-                # and the remaining reads continue from a freshly opened file.
-                with _opened(DfsFileFactory.DfsGenericOpen(infilename)) as dfs_i:
-                    for timestep, item in reads[next_read:]:
-                        next_read += 1
-                        itemdata = dfs_i.ReadItemTimeStep(
-                            item_numbers[item] + 1, timestep
-                        )
-                        if itemdata is not None:
-                            time = itemdata.Time
-                            d = itemdata.Data
-                        else:
-                            iteminfo: DfsDynamicItemInfo = dfs_i.ItemInfo[item]
-                            d = np.zeros(iteminfo.ElementCount)
-                            d[:] = fill_value
-                            d[d == deletevalue] = np.nan
+        while next_read < len(reads):
+            # A failed read leaves the handle unusable: its block is closed
+            # and the remaining reads continue from a freshly opened file.
+            with _opened(DfsFileFactory.DfsGenericOpen(infilename)) as dfs_i:
+                for timestep, item in reads[next_read:]:
+                    next_read += 1
+                    itemdata = dfs_i.ReadItemTimeStep(item_numbers[item] + 1, timestep)
+                    if itemdata is not None:
+                        time = itemdata.Time
+                        d = itemdata.Data
+                    else:
+                        iteminfo: DfsDynamicItemInfo = dfs_i.ItemInfo[item]
+                        d = np.zeros(iteminfo.ElementCount)
+                        d[:] = fill_value
+                        d[d == deletevalue] = np.nan
 
-                        d[np.isnan(d)] = deletevalue
-                        darray = d.astype(np.float32)
+                    d[np.isnan(d)] = deletevalue
+                    darray = d.astype(np.float32)
 
-                        dfs.WriteItemTimeStep(item + 1, timestep, time, darray)
-
-                        if item == n_items - 1:
-                            progress.update()
-                        if itemdata is None:
-                            break
+                    dfs.WriteItemTimeStep(item + 1, timestep, time, darray)
+                    if itemdata is None:
+                        break
 
 
 def _process_dfs_files(
@@ -318,7 +310,7 @@ def _process_dfs_files(
         n_items = len(dfs_i_a.ItemInfo)
         # TODO Add checks to verify identical structure of file a and b
 
-        for timestep in trange(n_time_steps, disable=not _show_progress()):
+        for timestep in range(n_time_steps):
             for item in range(n_items):
                 itemdata_a = dfs_i_a.ReadItemTimeStep(item + 1, timestep)
                 d_a = itemdata_a.Data
@@ -426,9 +418,7 @@ def concat(
         with _clone(infilenames[0], outfilename) as dfs_o:
             current_time = datetime(1, 1, 1)  # beginning of time...
 
-            for i, infilename in enumerate(
-                tqdm(infilenames, disable=not _show_progress())
-            ):
+            for i, infilename in enumerate(infilenames):
                 with _opened(DfsFileFactory.DfsGenericOpen(infilename)) as dfs_i:
                     t_axis = dfs_i.FileInfo.TimeAxis
                     n_time_steps = t_axis.NumberOfTimeSteps
@@ -840,7 +830,7 @@ def avg_time(
             step0[has_value] = 1
             steps_list.append(step0)
 
-        for timestep in trange(1, n_time_steps, disable=not _show_progress()):
+        for timestep in range(1, n_time_steps):
             for item in range(n_items):
                 itemdata = dfs_i.ReadItemTimeStep(item_numbers[item] + 1, timestep)
                 d = itemdata.Data

@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 from mikecore.DfsuFile import DfsuFile, DfsuFileType
 from mikecore.DfsFileFactory import DfsFileFactory
-from tqdm import trange
 
 from ..dataset import DataArray, Dataset
 from ..eum import ItemInfo, EUMUnit
@@ -18,7 +17,7 @@ from ..dfs._dfs import (
     _valid_timesteps,
 )
 from .._spectral import calc_Hm0_from_spectrum
-from .._options import _item_txt, _show_progress
+from .._options import _item_txt
 from ._dfsu import (
     _get_dfsu_info,
     get_elements_from_source,
@@ -353,7 +352,7 @@ class DfsuSpectral:
         t_seconds = np.zeros(n_steps, dtype=float)
 
         with _opened(DfsuFile.Open(self._filename)) as dfs:
-            for i in trange(n_steps, disable=not _show_progress()):
+            for i in range(n_steps):
                 it = time_steps[i]
                 for item in range(n_items):
                     itemdata = dfs.ReadItemTimeStep(item_numbers[item] + 1, it)

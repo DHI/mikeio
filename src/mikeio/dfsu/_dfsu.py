@@ -15,7 +15,6 @@ from mikecore.DfsuBuilder import DfsuBuilder
 from mikecore.DfsuFile import DfsuFile, DfsuFileType
 from mikecore.DfsFileFactory import DfsFileFactory
 from mikecore.eum import eumQuantity, eumUnit
-from tqdm import trange
 
 from mikeio.spatial._distance import xy_to_bbox
 
@@ -37,7 +36,7 @@ from ..spatial import Grid2D
 from .._track import _extract_track
 from ._topology import get_elements_from_source, get_nodes_from_source
 from ..eum import ItemInfo, TimeStepUnit
-from .._options import _item_txt, _show_progress
+from .._options import _item_txt
 from .._path import normalize_output_path, normalize_path
 
 
@@ -126,7 +125,7 @@ def write_dfsu_data(dfs: DfsuFile, ds: Dataset, is_layered: bool) -> None:
     else:
         t_rel = (data.time - data.time[0]).total_seconds()
 
-    for i in trange(n_time_steps, disable=not _show_progress()):
+    for i in range(n_time_steps):
         if is_layered:
             zn_all = data.z.nodes
             if "time" in data.dims:
