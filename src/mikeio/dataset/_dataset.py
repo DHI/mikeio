@@ -879,6 +879,8 @@ class Dataset:
         --------
         [](`mikeio.Dataset.sel`) : Select by coordinate, time or area.
         [](`mikeio.DataArray.isel`) : The same for a single item.
+        [](`xarray.Dataset.isel`) : The xarray equivalent, which can select along several
+            dimensions in one call.
 
         Examples
         --------

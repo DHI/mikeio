@@ -156,7 +156,7 @@ description.
 
 ### 3. Check the docstring style automatically
 
-Three checks, all deterministic and in the normal CI run. Each starts with the code as it is
+Four checks, all deterministic and in the normal CI run. Each starts with the code as it is
 and is tightened as item 4 progresses, so CI stays green.
 
 - **Structure: ruff.** Add `convention = "numpy"` under `[tool.ruff.lint.pydocstyle]` and
@@ -173,10 +173,13 @@ and is tightened as item 4 progresses, so CI stays green.
   fail on any warning, so every documented parameter exists in the signature. Start with the
   15 current warnings as expected. griffe is already installed through quartodoc; add it to
   the `test` dependency group, since `full_test.yml` installs `--group test --no-dev`.
+- **Links: the same test file.** Every `mikeio.*` target in a `See Also` section, or in an
+  interlink anywhere in a docstring, resolves to an object in the installed package, so a
+  rename that leaves a dead link fails CI.
 
-**Acceptance.** `just lint` and `just test` run all three checks; breaking a docstring
-example, adding a parameter to a docstring that isn't in the signature, or misspelling a
-section name each fails CI.
+**Acceptance.** `just lint` and `just test` run all four checks; breaking a docstring
+example, adding a parameter to a docstring that isn't in the signature, misspelling a section
+name, or linking to a name that doesn't exist each fails CI.
 
 ### 4. Bring existing docstrings to the style
 
@@ -194,6 +197,9 @@ subpackage, most-used first: `dataset/` and `mikeio/__init__.py`, then `dfs/`, `
   and the other griffe warnings).
 - Single backticks for code, interlinks for references, section names and order as in
   CONTRIBUTING.md.
+- Turn the bare names in the 35 existing `See Also` sections (such as `isel`) into
+  interlinks, and give the most-used functions entries of the kinds CONTRIBUTING.md lists,
+  including the xarray or pandas equivalent where MIKE IO follows one.
 - In `src/mikeio/__init__.py`, replace the paragraph addressed to "AI coding assistants" with
   the same advice addressed to every reader.
 - Give each public subpackage a docstring that says what it holds and where to start:

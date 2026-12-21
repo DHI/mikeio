@@ -91,6 +91,8 @@ def isel(
     --------
     [](`mikeio.Dataset.sel`) : Select by coordinate, time or area.
     [](`mikeio.DataArray.isel`) : The same for a single item.
+    [](`xarray.Dataset.isel`) : The xarray equivalent, which can select along several
+        dimensions in one call.
 
     Examples
     --------
@@ -147,16 +149,36 @@ annotation, and says what is returned; leave it out when the summary line alread
 ### References to other objects
 
 Use the fully qualified name as an interlink: ``[](`mikeio.Dataset.isel`)``. It renders as a link
-in the API reference and reads as an unambiguous name in `help()`. In `See Also`:
+in the API reference and reads as an unambiguous name in `help()`. Objects in numpy, pandas,
+xarray and scipy are linked the same way: ``[](`xarray.Dataset.isel`)``.
+
+Code in prose takes single backticks, as in Markdown: `` `ds["Salinity"]` ``. No
+reStructuredText roles (`:func:`) or directives (`.. note::`).
+
+### See Also
+
+`See Also` is how a reader who has found a function close to the one they need gets to the
+right one. It is hypertext: a public name is an address, an entry is a link, and the usual
+rules hold. Link instead of repeating what the other docstring says; link only what the reader
+will follow; and a link has to resolve, so renaming a public name goes through a deprecation
+that names the new one ([Cool URIs don't change](https://www.w3.org/Provider/Style/URI)).
+
+Two or three entries, chosen from these kinds:
+
+- **The counterpart**: `isel` and `sel`, `read` and `open`.
+- **The same operation on the other type**: `Dataset.isel` and `DataArray.isel`.
+- **The better tool**, where this function is a tempting wrong choice.
+- **The xarray or pandas equivalent**, where MIKE IO follows it, so a reader knows what they
+  already know applies. Say where MIKE IO differs.
+
+Each entry is an interlink, a colon, and what the target does or why to go there:
 
 ```
 See Also
 --------
-[](`mikeio.Dataset.isel`) : Select by integer index.
+[](`mikeio.Dataset.sel`) : Select by coordinate, time or area.
+[](`xarray.Dataset.isel`) : The xarray equivalent, which can select along several dimensions in one call.
 ```
-
-Code in prose takes single backticks, as in Markdown: `` `ds["Salinity"]` ``. No
-reStructuredText roles (`:func:`) or directives (`.. note::`).
 
 ### Deprecations
 
