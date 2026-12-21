@@ -24,10 +24,10 @@ ds
 
 ### Selecting items
 
-Items can be selected by name, index, or wildcard:
+Items can be selected by name or by wildcard:
 
 ```{python}
-ds = mikeio.read("../data/da_diagnostic.dfs0", items=[0, 2])
+ds = mikeio.read("../data/da_diagnostic.dfs0", items=["State 1Sign. Wave Height", "Mean StateSign. Wave Height"])
 ds
 ```
 

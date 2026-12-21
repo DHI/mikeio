@@ -143,6 +143,10 @@ _Avoid_: cell method, sampling type, temporal aggregation.
 A named quantity stored in a dfs file, carrying an `ItemInfo` (name, `EUMType`, `EUMUnit`). File-side concept.
 _Avoid_: variable, column, channel, field.
 
+**Item number**:
+An Item's position in a dfs file, counted from 1. MIKE engines and model setup files refer to the Items of an input file only by Item number (`item_numbers = 2, 3`), never by name, so the order Items are written in is part of the file's contract. In MIKE IO code, select Items by name; positions there count from 0.
+_Avoid_: item index, item id.
+
 **DataArray**:
 The in-memory representation of one Item's data after reading, with its time axis, geometry, and ItemInfo attached.
 _Avoid_: variable, array, series.
@@ -312,6 +316,7 @@ _Avoid_: submesh flag, mesh type.
 - A **Flexible Mesh** has **Nodes** and **Elements**; an Element references its Nodes via the element table (counter-clockwise).
 - A **Grid** has **Cells** (no Nodes/Elements/Faces).
 - A **DataArray** holds exactly one **Geometry**; a **Dataset** shares one Geometry across all its DataArrays.
+- A **Dataset**'s order of DataArrays is the **Item number** order of the file it is written to.
 
 ## Example dialogue
 
@@ -323,3 +328,9 @@ _Avoid_: submesh flag, mesh type.
 >
 > **User:** "Got it. Now I have a 3D file. What's the difference between sigma layers and z-layers?"
 > **Maintainer:** "**Sigma layers** are terrain-following — they sit at the top of the water column and stretch with the free surface. **z-layers** are fixed-elevation, at the bottom. A file mixing both is **sigma-z**. The vertical stack at one (x, y) is a **Column**."
+
+## Flagged ambiguities
+
+### Resolved
+
+- **Item name vs Item number.** In Python code the name wins: `ds["Surface elevation"]`, not `ds[0]`, which reads as "item 0" to some and "item 1" to a MIKE setup. In a written file the Item number is what the engine reads, so MIKE IO never reorders Items implicitly; order is set by selecting by name, e.g. `ds[["Surface elevation", "U velocity"]]`.

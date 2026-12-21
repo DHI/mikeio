@@ -610,7 +610,7 @@ def extract(
     >>> extract('f_in.dfs2', 'f_out.dfs2', end=-3)
     >>> extract('f_in.dfsu', 'f_out.dfsu', start=1800.0, end=3600.0)
     >>> extract('f_hourly.dfsu', 'f_daily.dfsu', step=24)
-    >>> extract('f_in.dfsu', 'f_out.dfsu', items=[2, 0])
+    >>> extract('f_in.dfsu', 'f_out.dfsu', items=["Temperature", "Salinity"])
     >>> extract('f_in.dfsu', 'f_out.dfsu', items="Salinity")
     >>> extract('f_in.dfsu', 'f_out.dfsu', end='2018-2-1 00:00', items="Salinity")
 

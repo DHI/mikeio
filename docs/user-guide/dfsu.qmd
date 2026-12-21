@@ -151,8 +151,8 @@ import numpy as np
 ze = dfs.geometry.element_coordinates[:, 2]
 deep_elems = np.where(ze < -20)[0]
 
-ds_deep = dfs.read(items=0, time=-1, elements=deep_elems)
-ax = ds_deep[0].plot()
+ds_deep = dfs.read(items="Surface elevation", time=-1, elements=deep_elems)
+ax = ds_deep["Surface elevation"].plot()
 dfs.geometry.plot.mesh(ax=ax);
 ```
 
@@ -273,7 +273,7 @@ geometry constraint discoverable:
 ```{python}
 #| error: true
 ds2 = mikeio.read("../data/random.dfs2")
-ds2[0].z.nodes
+ds2["testing water level"].z.nodes
 ```
 
 ## Creating a dfsu from a mesh

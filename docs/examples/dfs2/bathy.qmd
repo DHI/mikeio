@@ -93,7 +93,7 @@ da.to_dfs("gebco.dfs2")
 
 ```{python}
 ds = mikeio.read("gebco.dfs2")
-ds.Elevation.plot()
+ds["Elevation"].plot()
 ```
 
 ## Setting the land value

@@ -72,27 +72,22 @@ mikeio.set_options(display_max_items=10)
 
 ## {{< fa filter >}} Selecting items
 
-Selecting a specific item "itemA" (at position 0) from a Dataset ds can be done with:
+Select items by name, as in pandas and xarray:
 
-* `ds[["itemA"]]` - returns a new Dataset with "itemA"
-* `ds["itemA"]` - returns "itemA" DataArray
-* `ds[[0]]` - returns a new Dataset with "itemA" 
-* `ds[0]` - returns "itemA" DataArray
-* `ds.itemA` - returns "itemA" DataArray
-
-We recommend to use *named* items for readability. 
+* `ds["itemA"]` - returns the "itemA" DataArray
+* `ds[["itemA", "itemC"]]` - returns a new Dataset with "itemA" and "itemC", in that order
 
 ```{python}
-ds.Surface_elevation
+ds["Surface elevation"]
 ```
 
-Negative index e.g. ds[-1] can also be used to select from the end. 
-Several items ("itemA" at 0 and "itemC" at 2) can be selected with the notation:
+`ds.names` lists the item names.
 
-* `ds[["itemA", "itemC"]]`
-* `ds[[0, 2]]`
+The order of the items is the order they are written to a file in. MIKE model setups refer to the items of an input file by *item number*, the item's position counted from 1, so selecting by name is also how to set the order explicitly:
 
-Note that this behavior is similar to pandas and xarray.
+```{python}
+ds[["Current speed", "Surface elevation"]].names
+```
 
 
 ## {{< fa calendar >}} Temporal selection
@@ -161,7 +156,7 @@ ds
 1. Create a copy of the DataArray
 
 ```{python}
-ws2 = ds.Wind_speed.copy()
+ws2 = ds["Wind speed"].copy()
 ws2.plot.hist();
 ```
 
@@ -213,8 +208,8 @@ The two inputs have 2 and 3 time steps, and the result has 4 rather than 5, beca
 [`Dataset.merge()`](`mikeio.Dataset.merge`) joins along **items** instead, for combining different quantities that share a time axis and geometry.
 
 ```{python}
-ds_surf = mikeio.read("../data/HD2D.dfsu", items=[0])
-ds_uvel = mikeio.read("../data/HD2D.dfsu", items=[1])
+ds_surf = mikeio.read("../data/HD2D.dfsu", items="Surface elevation")
+ds_uvel = mikeio.read("../data/HD2D.dfsu", items="U velocity")
 
 mikeio.Dataset.merge([ds_surf, ds_uvel]).names
 ```
