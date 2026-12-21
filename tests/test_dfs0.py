@@ -376,14 +376,15 @@ def test_from_polars_explicit_time_column() -> None:
         }
     )
 
-    ds = mikeio.from_polars(
-        df,
-        datetime_col="time",
-        items={
-            "flow": ItemInfo(EUMType.Discharge),
-            "level": ItemInfo(EUMType.Water_Level),
-        },
-    )
+    with pytest.warns(FutureWarning, match="from_pandas"):
+        ds = mikeio.from_polars(
+            df,
+            datetime_col="time",
+            items={
+                "flow": ItemInfo(EUMType.Discharge),
+                "level": ItemInfo(EUMType.Water_Level),
+            },
+        )
     assert ds.time[0].year == 2001
     assert ds["flow"].item.type == EUMType.Discharge
     assert ds["level"].item.name == "level"
@@ -404,7 +405,8 @@ def test_from_polars_use_first_datetime_column() -> None:
         }
     )
 
-    ds = mikeio.from_polars(df)
+    with pytest.warns(FutureWarning, match="from_pandas"):
+        ds = mikeio.from_polars(df)
 
     assert ds.n_timesteps == 3
     assert ds.time[-1].year == 2001

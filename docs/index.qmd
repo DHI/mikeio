@@ -64,7 +64,7 @@ df.plot(subplots=True);
 
 Read, write and manipulate dfs{0,1,2,3,u} and mesh files, and the PFS
 setup files (.m21fm, .m3fm, …) that drive MIKE models.
-Data converts to pandas and xarray, and builds from pandas and polars.
+Data converts to pandas and xarray, and builds from pandas.
 
 [**API Reference**](api/index.qmd)
 
