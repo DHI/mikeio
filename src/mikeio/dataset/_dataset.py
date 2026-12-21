@@ -841,54 +841,65 @@ class Dataset:
         direction: IndexType = None,
         axis: int | str = 0,
     ) -> Dataset:
-        """Return a new Dataset whose data is given by
-        integer indexing along the specified dimension(s).
+        """Return a new Dataset selected by 0-based integer index along one dimension.
 
-        The spatial parameters available depend on the dims
-        (i.e. geometry) of the Dataset:
-
-        * Grid1D: x
-        * Grid2D: x, y
-        * Grid3D: x, y, z
-        * GeometryFM: element
+        Name the dimension with its keyword, such as `time` or `element`; which
+        dimensions exist depends on the geometry, and [](`mikeio.Dataset.dims`) lists
+        them. A single index drops the dimension; a list, range or slice keeps it.
+        Select along one dimension per call, except `x` and `y` together on a Grid2D.
 
         Parameters
         ----------
-        idx: int, scalar or array_like
-            Index, or indices, along the specified dimension(s)
-        axis: (int, str, None), optional
-            axis number or "time", by default 0
-        time : int, optional
-            time index,by default None
-        x : int, optional
-            x index, by default None
-        y : int, optional
-            y index, by default None
-        z : int, optional
-            z index, by default None
-        element : int, optional
-            Bounding box of coordinates (left lower and right upper)
-            to be selected, by default None
-        layer: int, optional
-            layer index, only used in dfsu 3d
-        direction: int, optional
-            direction index, only used in sprectra
-        frequency: int, optional
-            frequencey index, only used in spectra
-        node: int, optional
-            node index, only used in spectra
+        idx
+            Index or indices along `axis`. The dimension keywords say the same more
+            clearly.
+        time
+            Timestep index or indices. Negative values count from the last timestep.
+        x
+            Index or indices along x of a Grid1D, Grid2D or Grid3D.
+        y
+            Index or indices along y of a Grid2D or Grid3D.
+        z
+            Index or indices along z of a Grid3D.
+        element
+            Element index or indices of a flexible mesh or an area spectrum.
+        node
+            Node index or indices of a line spectrum.
+        layer
+            No geometry has a layer dimension, so this raises an error. Select layers
+            with the `layers` argument of [](`mikeio.Dataset.sel`).
+        frequency
+            Frequency index or indices of a spectrum.
+        direction
+            Direction index or indices of a directional spectrum.
+        axis
+            The dimension `idx` indexes, by number or name.
 
-        Returns
-        -------
-        Dataset
-            dataset with subset
+        See Also
+        --------
+        [](`mikeio.Dataset.sel`) : Select by coordinate, time or area.
+        [](`mikeio.DataArray.isel`) : The same for a single item.
 
         Examples
         --------
         ```{python}
         import mikeio
-        ds = mikeio.read("../data/europe_wind_long_lat.dfs2")
-        ds.isel(x=slice(10,20), y=slice(40,60))
+
+        ds = mikeio.read("../data/oresundHD_run1.dfsu")
+        ds.isel(time=-1)
+        ```
+
+        A list or range keeps the dimension:
+
+        ```{python}
+        ds.isel(element=range(100))
+        ```
+
+        On a Grid2D, `x` and `y` can be selected together:
+
+        ```{python}
+        ds = mikeio.read("../data/waves.dfs2")
+        ds.isel(x=slice(10, 20), y=slice(0, 10))
         ```
 
         """

@@ -1,62 +1,44 @@
-# Making MIKE IO documentation excellent for AI agents
+# Making MIKE IO excellent for AI agents: API and docstrings
 
-An execution plan. Not a product-roadmap feature — this file sits outside `roadmap/features/`
+An execution plan. Not a product-roadmap feature: this file sits outside `roadmap/features/`
 on purpose, so it does not appear in the generated public roadmap.
+
+Rewritten 2026-12-21. The first version (#995) centred on a hand-written `AGENTS.md` shipped
+in the wheel, justified by an agent eval. This version drops both and works through the
+mechanisms Python already has. *Why the plan changed*, at the end, records the reasoning.
 
 ## Goal
 
-An AI agent — Claude Code, Cursor, Copilot, a ChatGPT session, anything — asked to write a
-MIKE IO script for advisory work should produce code that **runs correctly on the first
-attempt and is idiomatic**, without the user having to paste documentation into the prompt.
+An AI agent asked to write a MIKE IO script for advisory work (Claude Code, Codex, Cursor,
+Copilot, a chat session) should produce code that **runs correctly on the first attempt and
+is idiomatic**, without the user pasting documentation into the prompt. Everything that gets
+it there helps a human writing the same script.
 
-## Scope
+## Principle: standard mechanisms only
 
-**In scope: consumer agents.** Agents writing MIKE IO *user scripts* — the advisory/consulting
-use case where the script is the deliverable. This is where the leverage is: every script
-written by an agent anywhere benefits, not just work inside this repo.
+An agent or a human gets MIKE IO right in one of three ways, in order of preference:
 
-**Out of scope: contributor agents.** Agents working *inside* this repository are already
-served by `CLAUDE.md`, `CONTEXT.md`, and `adr/`. No work items here target them.
+1. **The first guess is right**, because the API follows xarray, pandas and the rest of MIKE
+   IO. Nothing has to be read.
+2. **What they read while working tells them**: the signature, the type hints, `help()`, the
+   docstring, the API reference.
+3. **The error tells them**: an exception or warning that names the fix.
 
-**Also out of scope:**
+Every work item improves one of these. Nothing in this plan is written only for agents: no
+`AGENTS.md` in the wheel, no `llms-full.txt`, no MCP server. Because every change is good
+documentation or good API for a human too, none needs agent-specific evidence to justify it.
 
-- An MCP server. Everything it would serve is static text that the two channels below already
-  deliver, and it would be a service to operate.
-- Per-page `.md` alternates on the docs site — subsumed by `llms-full.txt`.
-- Getting indexed by Context7/DeepWiki. A downstream benefit of better public docs, not a
-  work item.
+## Where the problems come from
 
-## Delivery channels
+No eval harness. The evidence is cheaper and already at hand:
 
-Two, in priority order:
-
-1. **Shipped in the wheel** — `AGENTS.md` inside the installed package. Always present,
-   version-matched to the installed code, no network required. Advisory work often happens on
-   locked-down machines; this is the only channel that cannot be unreachable or out of sync.
-2. **Published on the docs site** — the same content at a stable URL, plus `llms-full.txt`,
-   for agents that fetch.
-
-Both are generated from one source so they cannot diverge.
-
-## How success is measured
-
-Every work item that changes agent-facing content cites a failure it fixes, observed in the
-eval. Two tiers of scoring:
-
-1. **Execution gate (primary, deterministic).** Does the generated script run against
-   `tests/testdata/` and produce the expected result? Catches hallucinated methods, wrong
-   argument names, wrong axis order — the failures that actually matter. No model involved.
-2. **Rubric judge (secondary).** `claude-haiku-4-5` scoring against an explicit checklist for
-   what execution cannot see: idiomatic style, `ds["name"]` over attribute access, no removed
-   or deprecated API, no reinvention of something `generic.py` already provides. Explicit
-   checklist, never open-ended "is this good" — the judge has no strong prior on mikeio
-   idioms. Batch API for offline scoring; a full sweep costs cents.
-
-The eval does **not** run in CI: it is non-deterministic, costs money, and needs an API key.
-It is invoked explicitly via `just agent-eval` and its results are committed as dated
-scorecards, so the baseline is visible in git and improvements are provable across releases.
-It is deliberately *not* a pytest test that skips without an API key — an invisible skip
-reporting green is worse than no test at all.
+- **Writing the examples.** An executable example has to be true, and writing one finds what
+  is hard to explain. Writing the model docstring in [CONTRIBUTING.md](../CONTRIBUTING.md#docstrings)
+  found that `Dataset.isel` documents a `layer` argument that no geometry supports, and
+  selects along only one dimension per call.
+- **Real use**: agents and people tripping over the API in day-to-day work, and GitHub issues.
+- **A spot check** with a headless agent in a scratch directory, when one specific question
+  needs an answer. A one-off, not maintained infrastructure.
 
 ## Decisions already made
 
@@ -64,288 +46,231 @@ Do not re-litigate these while executing:
 
 | Decision | Choice |
 |---|---|
-| Audience | Consumer agents only |
-| Channels | Wheel + docs site; no MCP server |
-| Wheel artifact | A single `AGENTS.md` as package data — not a directory, not a `mikeio.agent_guide()` function, not a separate distribution |
-| Eval approach | Evidence-driven: baseline first, then fix what it shows |
-| Eval scoring | Execution gate primary, Haiku rubric judge secondary |
-| Eval location | In-repo, excluded from CI, `just agent-eval`, committed scorecards |
-| Anti-rot | Every fenced Python block in `AGENTS.md` is executed by a test in CI |
-| Site output | Frontmatter descriptions + `llms-full.txt` + published `AGENTS.md` |
+| Audience | Agents writing user scripts, and the humans doing the same |
+| Channels | Python's own: API design, type hints, docstrings, exceptions and warnings, the public docs site. Nothing agent-only |
+| Docstring style | [CONTRIBUTING.md → Docstrings](../CONTRIBUTING.md#docstrings) is the one statement of it; this plan doesn't repeat it |
+| Docstring examples | Executable ```` ```{python} ```` blocks, run by Quarto when it renders the API reference, so the page shows real output and a failing example fails the build. Not `>>>` doctests |
+| Types | In annotations only. Docstrings don't repeat them; where the two disagree, find out which is true and fix the annotation |
+| Where API fixes land | In the 4.0 plan (3.7.0 warns, 4.0.0 changes), not in documentation that works around them |
+| Evidence | No eval harness. Problems come from writing examples, real use, issues and one-off spot checks |
 
-## Open questions, to be answered by evidence during execution
+## Current state (2026-12-21)
 
-- **How long may `AGENTS.md` be?** A working cap of ~400 lines / ~5k tokens is the starting
-  hypothesis, not a decision. Too long and agents skim it or it crowds the user's actual task
-  out of the context window; too short and it omits the fix. Decided by item 6.
-- **Does a test-data index earn its place in `AGENTS.md`?** It only helps agents that have the
-  repo or the sdist, so its value is unproven. Decided by item 6.
+Measured on `main` at 438a4073. The survey scripts were one-offs; the numbers are what the
+work items start from.
+
+| What | Count |
+|---|---|
+| Public functions, methods and classes in `src/mikeio` | 621, of which 73 have no docstring |
+| Docstrings with executable ```` ```{python} ```` examples | 55 |
+| …of which fail when run on their own, in a fresh session | 21 (they rely on `import mikeio` or a variable such as `g` from another docstring on the same page) |
+| Docstrings with `>>>` examples | 21, in 10 files; nothing runs them, and 17 of the 21 fail under `pytest --doctest-modules` |
+| Parameter entries with a type in the docstring | about 400: 173 as `name : type`, 234 as `name: type` |
+| …with "optional" on the parameter line | 311 |
+| "by default" in docstrings | 168 |
+| griffe warnings when parsing all docstrings | 15: 10 parameters not in the signature, 5 without type |
+| ruff findings under `convention = "numpy"` | 101, 59 auto-fixable |
+| Lines with reStructuredText double backticks | 197 |
+
+Effects visible in the API reference:
+
+- **Types render two ways.** For `name : type`, the parameter table shows the docstring's
+  prose type (`Dataset.sel` `layers`: "int or str or list"). For `name: type` it shows the annotation
+  (`mikeio.read`: `str | int | Sequence[str | int] | None`).
+- **Docstring and annotation disagree.** `mikeio.read` documents `time` as accepting a
+  datetime; the annotation doesn't allow one. `Dataset.sel` annotates `time` as `Any`.
+  `Dataset.isel` described `element` as "Bounding box of coordinates", copied from elsewhere.
+- **Parameters that aren't in the signature render as required.** `mikeio.read` documents
+  `x`, `y`, `z`, `area` and `layers`, which arrive through `**kwargs`; the table shows them as
+  required with no type.
+- **Examples depend on page order.** Quarto runs every example on a page in one session, so
+  a docstring that uses `g` defined by another passes the build but fails for a reader who
+  copies it from `help()`.
+- **The package docstring** in `src/mikeio/__init__.py` has a paragraph addressed to "AI
+  coding assistants". Its advice applies to every reader.
+
+Examples coverage on the most-used API: top-level functions 3 of 4 (`read_pfs` has none);
+`mikeio.generic` 5 of 11; `Dataset` methods 10 of 36; `DataArray` methods 8 of 33.
 
 ---
 
 # Work items
 
-Ordered. Each is self-contained with a concrete acceptance check. Items within a phase are
-independent of each other unless stated.
-
-Work on a branch and open a PR — never commit to `main`.
+Ordered. Each has a concrete acceptance check. Work on a branch and open a PR; never commit
+to `main`.
 
 | # | Item | Issue |
 |---|---|---|
-| 1 | Close the docs-CI gap for source-only changes | [#996](https://github.com/DHI/mikeio/issues/996) |
-| 2 | Add frontmatter descriptions to every documentation page | [#997](https://github.com/DHI/mikeio/issues/997) |
-| 3 | Build the agent-eval harness | [#998](https://github.com/DHI/mikeio/issues/998) |
-| 4 | Run and commit the baseline | [#999](https://github.com/DHI/mikeio/issues/999) |
-| 5 | Write `src/mikeio/AGENTS.md` | [#1000](https://github.com/DHI/mikeio/issues/1000) |
-| 6 | Decide the length budget and the test-data index, by measurement | [#1001](https://github.com/DHI/mikeio/issues/1001) |
-| 7 | Make the recipes executable and CI-enforced | [#1002](https://github.com/DHI/mikeio/issues/1002) |
-| 8 | Ship `AGENTS.md` in the wheel and point to it from the package | [#1003](https://github.com/DHI/mikeio/issues/1003) |
-| 9 | Serve the same content from the docs site | [#1004](https://github.com/DHI/mikeio/issues/1004) |
-| 10 | Re-run the eval and publish the delta | [#1005](https://github.com/DHI/mikeio/issues/1005) |
-| 11 | Institutionalise it | [#1006](https://github.com/DHI/mikeio/issues/1006) |
+| 1 | Rebuild docs on PRs that change only `src/mikeio` | [#996](https://github.com/DHI/mikeio/issues/996), done with this plan |
+| 2 | Add frontmatter descriptions to the docs pages | [#997](https://github.com/DHI/mikeio/issues/997) |
+| 3 | Check the docstring style automatically | new |
+| 4 | Bring existing docstrings to the style | new |
+| 5 | Write the missing examples | new |
+| 6 | Route API traps into 4.0 | new |
+| 7 | Make errors name the fix | new |
 
-## Phase 0 — Foundations
+Issues #998–#1006 (the eval harness, its baseline, `AGENTS.md`, its length budget, its tests,
+shipping it in the wheel, serving it and `llms-full.txt` from the site, the re-run, and the
+eval's release-checklist step) are superseded by this plan.
 
-These are independent of the eval, cheap, and useful on their own. Do them first.
+### 1. Rebuild docs on PRs that change only `src/mikeio`
 
-### 1. Close the docs-CI gap for source-only changes
-
-**Problem.** `.github/workflows/docs.yml` triggers on pull requests with
-`paths: ['docs/**']` only, while the push trigger includes `src/mikeio/**`. A PR that changes
-only `src/mikeio/**` therefore does not rebuild the docs. An API change that breaks a
-user-guide code block passes review, lands on `main`, and only then fails the docs build —
-after the breakage is merged.
-
-**Change.** Add `src/mikeio/**` to the `pull_request` `paths` list in
-`.github/workflows/docs.yml`, matching the push trigger.
+Add `src/mikeio/**` to the `pull_request` `paths` in `.github/workflows/docs.yml`, matching
+the push trigger. Docstring examples and the user guide both run in the docs build; today a
+source-only PR that breaks one is found only after merge.
 
 **Acceptance.** A PR touching only a file under `src/mikeio/` triggers the Documentation
-workflow.
+workflow. Done in the PR that rewrote this plan, which also changed `src/mikeio/dataset/_dataset.py`.
 
-**Why it belongs in an agent-documentation plan.** Quarto executes the code in the user guide
-on every build. That build *is* the correctness guarantee for the largest body of
-agent-readable example code in the project — and today it does not gate PRs.
+### 2. Add frontmatter descriptions to the docs pages
 
-### 2. Add frontmatter descriptions to every documentation page
-
-**Problem.** `docs/generate_llms_txt.py` already reads a `description:` field from YAML
-frontmatter and emits it into `llms.txt`, but only 2 of 19 pages have one (`user-guide/pfs.qmd`
-and `examples/Time-interpolation.qmd`). The published `llms.txt` is therefore a bare list of
-titles and URLs: an agent cannot tell which page answers its question without fetching all of
-them.
-
-**Change.** Add a one-line `description:` to the frontmatter of each page listed in the
-`_quarto.yml` sidebar and examples sections. Write them for an agent deciding whether to
-fetch: state what the page covers and when it is the right page, not what it is called.
-
-Pages missing a description:
+`docs/generate_llms_txt.py` emits each page's `description:` frontmatter into `llms.txt`, and
+Quarto puts it in the page's `<meta name="description">`, which search engines use too. Eight
+pages have one. Add a one-line description that says what the page covers and when it is the
+right page to the rest:
 
 ```
-docs/design.qmd
 docs/examples/index.qmd
 docs/examples/dfs0/index.qmd
 docs/examples/dfs2/index.qmd
 docs/examples/dfsu/index.qmd
-docs/user-guide/data-structures.md
 docs/user-guide/dataarray.qmd
 docs/user-guide/dataset.qmd
+docs/user-guide/design.qmd
 docs/user-guide/dfs0.qmd
 docs/user-guide/dfs1.qmd
 docs/user-guide/dfs2.qmd
+docs/user-guide/dfs3.qmd
 docs/user-guide/dfsu.qmd
+docs/user-guide/dfsu-spectral.qmd
 docs/user-guide/eum.qmd
 docs/user-guide/generic.qmd
 docs/user-guide/getting-started.qmd
 docs/user-guide/mesh.qmd
+docs/user-guide/scripts.qmd
 docs/user-guide/statistics.qmd
 ```
 
-**Acceptance.** `just docs` succeeds, and every non-API entry in the generated
-`docs/_site/llms.txt` carries a description.
+**Acceptance.** `just docs` succeeds and every non-API entry in `docs/_site/llms.txt` has a
+description.
 
-## Phase 1 — Establish the baseline
+### 3. Check the docstring style automatically
 
-### 3. Build the agent-eval harness
+Three checks, all deterministic and in the normal CI run. Each starts with the code as it is
+and is tightened as item 4 progresses, so CI stays green.
 
-**Create `tests/agent_eval/`** containing:
+- **Structure: ruff.** Add `convention = "numpy"` under `[tool.ruff.lint.pydocstyle]` and
+  select `D`. Fix the 59 auto-fixable findings with `ruff check --fix`; fix the other 42 by
+  hand, or ignore a rule per file until item 4 reaches that file.
+- **Examples: `tests/test_docstrings.py`.** For each docstring with ```` ```{python} ````
+  blocks, run its blocks in order in a fresh namespace, in a temporary working directory,
+  with `../data/` resolved to `tests/testdata/` (`docs/api/`, where Quarto runs them, is
+  generated and doesn't exist in CI). This checks what the docs build can't: that a docstring's
+  examples run on their own. All 55 take 2.3 s. Start with the 21 that fail today listed as
+  expected failures, and remove each as item 4 fixes it. The test also fails on any `>>>` in a
+  docstring outside that list.
+- **Parameters: griffe.** In the same test file, load `mikeio` with griffe's numpy parser and
+  fail on any warning, so every documented parameter exists in the signature. Start with the
+  15 current warnings as expected. griffe is already installed through quartodoc; add it to
+  the `test` dependency group, since `full_test.yml` installs `--group test --no-dev`.
 
-- `tasks/` — one markdown file per task. Each holds the prompt given to the agent, and the
-  assertion the resulting script must satisfy. Tasks are realistic advisory work, drawn from
-  what the user guide and examples suggest people actually do:
-  read a dfsu and extract a point time series to dfs0; resample to hourly means; subset by
-  area or by element; compute statistics over a period; read a dfs2 and write a modified copy;
-  read a mesh and inspect its geometry; use `generic.concat` / `generic.extract`;
-  read a PFS file and change a parameter. Aim for 15–25 tasks spanning dfs0/1/2/3, dfsu, mesh
-  and pfs.
-- `rubric.md` — the explicit checklist the judge scores against. Concrete, checkable items
-  only.
-- `run.py` — the runner. For each task: prompt the agent under test, write the script to a
-  temp dir, execute it against `tests/testdata/`, record pass/fail and any traceback, then
-  send the script plus the rubric to `claude-haiku-4-5` for the style pass. Emit a scorecard.
-- `results/` — dated scorecards, committed.
-- `README.md` — how to run it, what the numbers mean, and how to add a task.
+**Acceptance.** `just lint` and `just test` run all three checks; breaking a docstring
+example, adding a parameter to a docstring that isn't in the signature, or misspelling a
+section name each fails CI.
 
-**Wire it up:**
+### 4. Bring existing docstrings to the style
 
-- Add an `agent-eval` recipe to the `justfile`.
-- Ensure the directory is excluded from default pytest collection — extend the existing
-  `addopts` in `pytest.ini`, which already ignores `tests/performance/` and `tests/notebooks/`.
-- The runner reads its API key from the environment and **fails loudly** if unset. It never
-  skips silently.
+`Dataset.isel` is done: it is the model docstring in CONTRIBUTING.md. The rest, one PR per
+subpackage, most-used first: `dataset/` and `mikeio/__init__.py`, then `dfs/`, `dfsu/`,
+`spatial/`, `eum/`, `pfs/`, and `generic.py` with the rest. In each:
 
-**Design constraints.**
+- Convert `>>>` examples to ```` ```{python} ```` blocks that run on their own, with real
+  files from `tests/testdata/` through `../data/`.
+- Make every docstring's examples self-contained (the 21 above).
+- Remove types, "optional" and "by default" from parameter entries. Where the docstring type
+  says something the annotation doesn't, either fix the annotation or say it in words in the
+  description. Fix the known disagreements: `mikeio.read` `time`, `Dataset.sel` `time`.
+- Move parameters that arrive through `**kwargs` into the `**kwargs` entry (`mikeio.read`,
+  and the other griffe warnings).
+- Single backticks for code, interlinks for references, section names and order as in
+  CONTRIBUTING.md.
+- In `src/mikeio/__init__.py`, replace the paragraph addressed to "AI coding assistants" with
+  the same advice addressed to every reader.
+- Give each public subpackage a docstring that says what it holds and where to start:
+  `dataset`, `dfs`, `dfsu`, `spatial`, `eum` and `pfs` have none, so `help(mikeio.dfsu)` says
+  nothing (ruff D104, part of item 3's findings).
 
-- The generating agent must be given **no repo context** — the point is to measure what an
-  agent knows from the model's priors plus whatever the package ships, which is the situation
-  a real user is in.
-- Pin the judge model id (`claude-haiku-4-5`) in config so scorecards are comparable over time.
-- The execution gate is the primary number. Report both, but never let a good judge score
-  paper over a failing execution gate.
+Remove each fixed docstring from item 3's expected-failure lists in the same PR.
 
-**Acceptance.** `just agent-eval` runs end to end and writes a scorecard; running it with no
-API key fails with a clear message rather than skipping.
+**Acceptance.** Item 3's expected-failure lists are empty and the per-file ruff ignores are
+gone.
 
-### 4. Run and commit the baseline
+### 5. Write the missing examples
 
-Run the eval against the current release. Commit the scorecard to
-`tests/agent_eval/results/`, and write a short failure inventory alongside it: every distinct
-failure mode, how often it occurred, and which task exposed it.
+Every public function and method has an `Examples` section (CONTRIBUTING.md). Start with the
+26 `Dataset` and 25 `DataArray` methods without one, and `read_pfs`. Then `Dfs0`–`Dfs3`,
+`Dfsu*`, `Mesh` and the geometry classes; `mikeio.generic` last.
 
-**This inventory is the input to Phase 2.** Nothing in `AGENTS.md` gets written that is not
-traceable to a line in it.
+When writing an example shows that a function is hard to use correctly, record it for item 6
+rather than explaining around it.
 
-**Acceptance.** A committed scorecard and a failure inventory naming each distinct failure mode.
+**Acceptance.** Every public function and method on `mikeio`, `Dataset` and `DataArray` has an
+example that runs on its own.
 
-## Phase 2 — The artifact
+### 6. Route API traps into 4.0
 
-### 5. Write `src/mikeio/AGENTS.md`
+Collect what items 4 and 5, real use and issues turn up where the API surprises: a guess based
+on xarray or pandas that is wrong, or a rule that can't be stated simply. For each, decide
+whether MIKE IO should change. Add those that should to the 4.0 plan
+([`features/mikeio-4.md`](features/mikeio-4.md) and
+[`docs/release-4.0.qmd`](../docs/release-4.0.qmd)), so 3.7.0 warns and 4.0.0 changes them.
+Where MIKE IO deliberately differs, say why in the function's docstring.
 
-`AGENTS.md` is the emerging cross-agent convention, so agents that sweep a project tree or a
-virtualenv recognise the filename without being told. That is the primary discovery route.
+First entries, all from `Dataset.isel` and `DataArray.isel`:
 
-**Content**, in this order, each item justified by the Phase 1 inventory:
+- `layer` is accepted but no geometry has a layer dimension, so it always raises. Deprecate it;
+  layers are selected with `sel(layers=...)`.
+- One dimension per call: `ds.isel(time=0, element=[1, 2])` raises `NotImplementedError`,
+  where xarray selects both.
+- The positional `idx` with `axis` has no xarray counterpart; the code already carries
+  `# TODO deprecate idx, axis to prefer x= instead`.
 
-- **Mental model** — compressed from `CONTEXT.md`: file → Dataset → DataArray, with time axis
-  and geometry. Prevents an agent inventing an xarray-shaped API.
-- **Canonical recipes** — runnable snippets for the tasks that recur. Copy-paste-correct, each
-  one executed by the test in item 7.
-- **Footguns** — the things the baseline showed agents getting wrong. Expected candidates,
-  to be confirmed against the inventory rather than assumed: `ds["name"]` in preference to
-  dynamic attribute access; the time dimension being present even on single-snapshot files;
-  1-based indices in the file format versus 0-based in Python; when to use `mikeio.open()`
-  rather than `mikeio.read()`.
-- **Where to look next** — a pointer table from task to user-guide page, so the agent knows
-  what it has *not* been told.
-- **Test-data index** — only if item 6 shows it earns its place.
+**Acceptance.** Every trap found is in the 4.0 plan or explained in the docstring.
 
-**Constraints.**
+### 7. Make errors name the fix
 
-- It is not a second user guide. The user guide is ~2100 lines and already exists; anything
-  that is reference material is a pointer, not prose.
-- Every snippet must be executable against committed test data. If it cannot be, it does not
-  go in.
-- Prefer showing the correct idiom over prohibiting the wrong one.
+When an error leaves the caller without direction, change it to name the right call: the item
+names that exist when an item isn't found, the valid values when a keyword gets a wrong one,
+the replacement in every deprecation warning. Use the standard exception types (`KeyError`,
+`ValueError`, `TypeError`) or subclasses of them from `mikeio.exceptions`, so `except` clauses
+written for the standard types keep working. Driven by real cases, like item 6.
 
-**Acceptance.** Each section traces to a failure in the Phase 1 inventory; the file is within
-the budget set by item 6.
-
-### 6. Decide the length budget and the test-data index, by measurement
-
-Run the eval against two or three variants of `AGENTS.md` — for instance a minimal version
-(mental model + footguns only), the full draft, and the full draft plus the test-data index.
-Compare execution-gate pass rates.
-
-Adopt the smallest variant that captures the gain. Record the numbers and the decision in the
-eval README, so the budget is a measured constraint rather than a guess that ossifies.
-
-**Acceptance.** A documented comparison and a stated budget.
-
-### 7. Make the recipes executable and CI-enforced
-
-**Create `tests/test_agents_md.py`.** Parse the fenced ```python blocks out of
-`src/mikeio/AGENTS.md`, execute each against `tests/testdata/`, and fail on any exception.
-
-This is the anti-rot mechanism. A recipe that breaks when the API changes fails CI on the PR
-that broke it — the same PR that then has to fix the documentation. It also gives agents the
-property they most need: the snippets are provably correct.
-
-It is deterministic and fast, so unlike the eval it belongs in CI and runs with the normal
-suite.
-
-**Acceptance.** The test collects every fenced Python block in `AGENTS.md` and passes;
-deliberately breaking a snippet makes it fail.
-
-### 8. Ship `AGENTS.md` in the wheel and point to it from the package
-
-**Package data.** The build backend is `uv_build`. Configure it so `src/mikeio/AGENTS.md` is
-included in both the wheel and the sdist, landing at `site-packages/mikeio/AGENTS.md`.
-
-Verify by building and inspecting the artifacts rather than trusting the configuration:
-
-```bash
-uv build
-python -m zipfile -l dist/mikeio-*.whl | grep AGENTS.md
-```
-
-**Docstring pointer.** Add one line to the module docstring in `src/mikeio/__init__.py`:
-that agent guidance lives in `AGENTS.md` alongside the package. This surfaces in
-`help(mikeio)`, IDE hover, and the generated API reference — a second discovery route for
-agents that introspect rather than grep.
-
-**Acceptance.** The file is present in a built wheel at `mikeio/AGENTS.md`, and
-`help(mikeio)` mentions it.
-
-## Phase 3 — Publish
-
-### 9. Serve the same content from the docs site
-
-Extend `docs/generate_llms_txt.py` to additionally emit:
-
-- **`llms-full.txt`** — `AGENTS.md` followed by the full user guide as plain markdown. One
-  fetch gives an agent everything, instead of crawling 19 HTML pages and stripping Quarto
-  markup. It will be large (tens of thousands of tokens); that is fine for a fetchable
-  resource, and it is exactly why `AGENTS.md` stays small and separate.
-- **`AGENTS.md`** copied to the site root at a stable URL, generated from
-  `src/mikeio/AGENTS.md` so the two copies cannot drift.
-
-Link both from `llms.txt`, and add an `<link rel="alternate">` for `llms-full.txt` in
-`docs/_llms-head.html` next to the existing `llms.txt` entry.
-
-**Acceptance.** After `just docs`, `docs/_site/` contains `llms-full.txt` and `AGENTS.md`;
-the latter is byte-identical to `src/mikeio/AGENTS.md`; `llms.txt` links to both.
-
-## Phase 4 — Verify and keep it alive
-
-### 10. Re-run the eval and publish the delta
-
-Run the eval against the branch with everything above in place. Commit the scorecard next to
-the baseline and state the delta plainly: which failure modes are gone, which remain, and
-which are not fixable by documentation.
-
-**Acceptance.** A second committed scorecard and a written comparison against the baseline.
-
-### 11. Institutionalise it
-
-- Add a short section to `CONTRIBUTING.md`: what `AGENTS.md` is for, that its snippets are
-  tested, and how to run the eval.
-- Add "run `just agent-eval` and commit the scorecard" to the release checklist, so drift is
-  caught at a natural cadence rather than never.
-- Consider an ADR recording the decision to ship agent-facing documentation inside the
-  package, and why the wheel is the primary channel.
-
-**Acceptance.** A contributor can find out how to run the eval without asking.
+**Acceptance.** Each changed message has a test that checks it.
 
 ---
 
 ## Dependency order
 
 ```
-1 ─┐
-2 ─┼─→ (independent, ship any time)
-   │
-3 ─→ 4 ─→ 5 ─→ 6 ─→ 7 ─→ 8 ─→ 9 ─→ 10 ─→ 11
+1, 2         independent, ship any time
+3 ─→ 4 ─→ 5  the checks first, then the migration they measure, then new examples
+4, 5 ─→ 6    writing the docs finds the traps
+7            independent, driven by real cases
 ```
 
-Items 1 and 2 have no dependencies and deliver value immediately. Everything from 5 onwards
-depends on the Phase 1 baseline: writing `AGENTS.md` before measuring means fixing imagined
-failures instead of real ones.
+## Why the plan changed
+
+The first version made a hand-written `AGENTS.md` in the wheel its main channel. It claimed
+that agents "that sweep a project tree or a virtualenv recognise the filename without being
+told". Agents load `AGENTS.md` (or `CLAUDE.md`) from the repository they are working in; none
+is known to load one from an installed dependency, and the plan never tested the claim.
+
+Every property the plan gave `AGENTS.md` (always installed, version-matched, available
+offline, guarded by tests) docstrings already have, for every public function, and agents
+reach them the same way humans do. A guessable API needs no reading at all, and 4.0 is the
+chance to fix where MIKE IO's can't be guessed.
+
+The eval existed to justify content written only for agents. Without that content, every
+change is justified as documentation or API for anyone, and the eval's cost (a maintained
+harness, a judge model, non-deterministic scorecards whose models change every few months) no
+longer buys anything the cheaper sources above don't.

@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'docs/**'
+      - 'src/mikeio/**'
 
 permissions:
   contents: read

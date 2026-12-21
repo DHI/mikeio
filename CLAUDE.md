@@ -233,7 +233,7 @@ Alternative: `ds = mikeio.read("file.dfs2")` combines open and read.
 
 ### Code Style
 - Uses ruff for linting and formatting
-- Docstrings required for public modules, classes, methods, functions (D100-D103)
+- Docstrings required for public modules, classes, methods, functions (D100-D103); style in [CONTRIBUTING.md → Docstrings](CONTRIBUTING.md#docstrings)
 - Line length limit is ignored (E501)
 - Single letter variable names are allowed for common patterns (E741)
 

@@ -25,3 +25,164 @@ the latest end-of-life date. When raising the floor, update `requires-python`, t
 CI matrices in `.github/workflows/`. Dropping a Python version is a routine, scheduled
 change — not a breaking feature removal — and it lets us adopt dependency releases that
 require a newer interpreter.
+
+## Docstrings
+
+A docstring is read in three places: rendered in the [API reference](https://dhi.github.io/mikeio/api/),
+as plain text in `help()` and editor hover, and as source by anyone (or any coding agent)
+reading the installed package. Write it to work in all three.
+
+Docstrings follow [numpydoc](https://numpydoc.readthedocs.io/en/latest/format.html), parsed by
+quartodoc, with Markdown rather than reStructuredText inside.
+
+A complete docstring, for `mikeio.Dataset.isel`:
+
+````python
+def isel(
+    self,
+    idx: IndexType = None,
+    *,
+    time: IndexType = None,
+    x: IndexType = None,
+    y: IndexType = None,
+    z: IndexType = None,
+    element: IndexType = None,
+    node: IndexType = None,
+    layer: IndexType = None,
+    frequency: IndexType = None,
+    direction: IndexType = None,
+    axis: int | str = 0,
+) -> Dataset:
+    """Return a new Dataset selected by 0-based integer index along one dimension.
+
+    Name the dimension with its keyword, such as `time` or `element`; which
+    dimensions exist depends on the geometry, and [](`mikeio.Dataset.dims`) lists
+    them. A single index drops the dimension; a list, range or slice keeps it.
+    Select along one dimension per call, except `x` and `y` together on a Grid2D.
+
+    Parameters
+    ----------
+    idx
+        Index or indices along `axis`. The dimension keywords say the same more
+        clearly.
+    time
+        Timestep index or indices. Negative values count from the last timestep.
+    x
+        Index or indices along x of a Grid1D, Grid2D or Grid3D.
+    y
+        Index or indices along y of a Grid2D or Grid3D.
+    z
+        Index or indices along z of a Grid3D.
+    element
+        Element index or indices of a flexible mesh or an area spectrum.
+    node
+        Node index or indices of a line spectrum.
+    layer
+        No geometry has a layer dimension, so this raises an error. Select layers
+        with the `layers` argument of [](`mikeio.Dataset.sel`).
+    frequency
+        Frequency index or indices of a spectrum.
+    direction
+        Direction index or indices of a directional spectrum.
+    axis
+        The dimension `idx` indexes, by number or name.
+
+    See Also
+    --------
+    [](`mikeio.Dataset.sel`) : Select by coordinate, time or area.
+    [](`mikeio.DataArray.isel`) : The same for a single item.
+
+    Examples
+    --------
+    ```{python}
+    import mikeio
+
+    ds = mikeio.read("../data/oresundHD_run1.dfsu")
+    ds.isel(time=-1)
+    ```
+
+    A list or range keeps the dimension:
+
+    ```{python}
+    ds.isel(element=range(100))
+    ```
+
+    On a Grid2D, `x` and `y` can be selected together:
+
+    ```{python}
+    ds = mikeio.read("../data/waves.dfs2")
+    ds.isel(x=slice(10, 20), y=slice(0, 10))
+    ```
+
+    """
+````
+
+### Summary line
+
+One line, ending with a period. A function or method starts with a verb in the imperative
+("Read", "Return", "Extract"); a class or property is a noun phrase ("Number of elements.").
+
+### Parameters
+
+The type comes from the annotation and the default from the signature: `help()` shows both in
+the signature, and the API reference shows them in the parameter table. The docstring gives
+only the name and what the value means.
+
+- Write the name alone: `start`, not `start : int, optional`.
+- Don't write "optional" or "by default …".
+- Say in words what the annotation can't: accepted string values, units, whether an index is
+  0-based, what `None` means.
+- If the annotation is wrong or too vague (`Any`), fix the annotation rather than describing the
+  type in prose.
+- Document only parameters in the signature. Values passed through `**kwargs` are described
+  under `**kwargs`.
+
+### Sections
+
+In this order, with these names, each only when it has something to say: `Parameters`,
+`Returns`, `Yields`, `Raises`, `Warns`, `See Also`, `Notes`, `References`, `Examples`. A class
+documents its public attributes under `Attributes`. `Returns` gives the type, matching the
+annotation, and says what is returned; leave it out when the summary line already says.
+
+### References to other objects
+
+Use the fully qualified name as an interlink: ``[](`mikeio.Dataset.isel`)``. It renders as a link
+in the API reference and reads as an unambiguous name in `help()`. In `See Also`:
+
+```
+See Also
+--------
+[](`mikeio.Dataset.isel`) : Select by integer index.
+```
+
+Code in prose takes single backticks, as in Markdown: `` `ds["Salinity"]` ``. No
+reStructuredText roles (`:func:`) or directives (`.. note::`).
+
+### Deprecations
+
+A deprecated function, method or parameter says so in the first sentence after the summary
+line, in the words of its `FutureWarning`: "Deprecated and will be removed in MIKE IO 4.0. Use
+[](`mikeio.Dataset.sel`) instead."
+
+### Words
+
+Use the terms in [GLOSSARY.md](GLOSSARY.md): Item, timestep, delete value, projection.
+
+### Examples
+
+Every public function and method has an `Examples` section; properties don't need one.
+Examples are executable Quarto blocks: the docs build runs them, so the API reference shows their
+real output and an example that raises fails the build.
+
+- The examples in one docstring run on their own, in a fresh session: import what they use,
+  read their data, define every name. A later block in the same docstring may continue an
+  earlier one.
+- Read real files from `tests/testdata/` through `../data/`, the same path the user guide uses.
+  No placeholder names.
+- Show the common call first, then variations, each introduced by a sentence that says what
+  it shows. Write each call the way it should be written (`ds["Salinity"]`, not
+  `ds.Salinity`).
+- End with an expression whose value is worth seeing, such as the Dataset, so the API reference
+  shows it.
+- No `>>>` prompts and no Quarto cell options (`#| …`): both read as noise in `help()`.
+- No plot unless the function draws one.
