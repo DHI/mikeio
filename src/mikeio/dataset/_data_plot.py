@@ -1,8 +1,7 @@
 from __future__ import annotations
-import warnings
 from typing import Any, TYPE_CHECKING, Sequence
 
-from matplotlib.figure import Figure
+from matplotlib.figure import FigureBase
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
@@ -16,6 +15,18 @@ from ..spatial import GeometryUndefined, Grid1D, GeometryFM2D
 
 if TYPE_CHECKING:
     from ..dataset import DataArray, Dataset
+
+
+def _get_fig_ax(
+    ax: Axes | None = None, figsize: tuple[float, float] | None = None
+) -> tuple[FigureBase, Axes]:
+    """Return a new figure and axes, or the figure that the given axes belongs to."""
+    if ax is None:
+        new_fig, new_ax = plt.subplots(figsize=figsize)
+        return new_fig, new_ax
+    fig = ax.get_figure()
+    assert fig is not None
+    return fig, ax
 
 
 class DataArrayPlotter:
@@ -73,12 +84,8 @@ class DataArrayPlotter:
     @staticmethod
     def _get_fig_ax(
         ax: Axes | None = None, figsize: tuple[float, float] | None = None
-    ) -> tuple[Figure, Axes]:
-        if ax is None:
-            fig, ax = plt.subplots(figsize=figsize)
-        else:
-            fig = plt.gcf()
-        return fig, ax
+    ) -> tuple[FigureBase, Axes]:
+        return _get_fig_ax(ax, figsize)
 
     def hist(
         self,
@@ -141,7 +148,7 @@ class DataArrayPlotter:
             return self._line_not_timeseries(self.da.values, ax, **kwargs)
 
     def _timeseries(
-        self, values: np.ndarray, fig: Figure, ax: Axes, **kwargs: Any
+        self, values: np.ndarray, fig: FigureBase, ax: Axes, **kwargs: Any
     ) -> Axes:
         if "title" in kwargs:
             title = kwargs.pop("title")
@@ -566,12 +573,10 @@ class DataArrayPlotterFM(DataArrayPlotter):
 
         default_title = f"{self.da.time[0]}"
         if da.geometry.is_layered:
-            warnings.warn(
+            _warn_deprecated(
                 "Plotting layered data implicitly selects the surface layer. "
                 "This will become an error in a future version. "
-                "Use da.sel(layers='top').plot() instead.",
-                FutureWarning,
-                stacklevel=4,
+                "Use da.sel(layers='top').plot() instead."
             )
             da = da.sel(layers="top")
             default_title = "Surface, " + default_title
@@ -638,8 +643,6 @@ class DataArrayPlotterFMVerticalColumn(DataArrayPlotter):
         extrapolate: bool = True,
         **kwargs: Any,
     ) -> Axes:
-        import matplotlib.pyplot as plt
-
         if "title" in kwargs:
             title = kwargs.pop("title")
             ax.set_title(title)
@@ -661,7 +664,7 @@ class DataArrayPlotterFMVerticalColumn(DataArrayPlotter):
         ax.set_ylabel("z")
 
         if show_legend:
-            plt.legend()
+            ax.legend()
 
         return ax
 
@@ -750,7 +753,7 @@ class DataArrayPlotterPointSpectrum(DataArrayPlotter):
         if kwargs.get("plot_type") is not None:
             _warn_plot_type(kwargs["plot_type"])
         if self.da.geometry.n_frequencies > 0 and self.da.geometry.n_directions > 0:
-            return self._plot_2dspectrum(figsize=figsize, **kwargs)
+            return self._plot_2dspectrum(ax=ax, figsize=figsize, **kwargs)
         elif self.da.geometry.n_frequencies == 0:
             return self._plot_dirspectrum(ax=ax, figsize=figsize, **kwargs)
         elif self.da.geometry.n_directions == 0:
@@ -938,14 +941,8 @@ class DatasetPlotter:
     @staticmethod
     def _get_fig_ax(
         ax: Axes | None = None, figsize: tuple[float, float] | None = None
-    ) -> tuple[Figure, Axes]:
-        import matplotlib.pyplot as plt
-
-        if ax is None:
-            fig, ax = plt.subplots(figsize=figsize)
-        else:
-            fig = plt.gcf()
-        return fig, ax
+    ) -> tuple[FigureBase, Axes]:
+        return _get_fig_ax(ax, figsize)
 
     def scatter(
         self,
