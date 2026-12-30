@@ -192,9 +192,13 @@ Use the terms in [GLOSSARY.md](GLOSSARY.md): Item, timestep, delete value, proje
 
 ### Examples
 
-Every public function and method has an `Examples` section; properties don't need one.
+Every public function and method that does work has an `Examples` section; properties don't
+need one, and the pass-through reducers (`mean`, `max`, `std`, …) can share a single example.
 Examples are executable Quarto blocks: the docs build runs them, so the API reference shows their
 real output and an example that raises fails the build.
+
+`tests/test_docstrings.py` runs each docstring's blocks on their own, so an example that needs a
+name another docstring on the same page defined fails `just test` as well.
 
 - The examples in one docstring run on their own, in a fresh session: import what they use,
   read their data, define every name. A later block in the same docstring may continue an
