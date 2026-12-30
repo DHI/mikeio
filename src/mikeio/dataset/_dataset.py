@@ -846,7 +846,9 @@ class Dataset:
         Name the dimension with its keyword, such as `time` or `element`; which
         dimensions exist depends on the geometry, and [](`mikeio.Dataset.dims`) lists
         them. A single index drops the dimension; a list, range or slice keeps it.
-        Select along one dimension per call, except `x` and `y` together on a Grid2D.
+        Select along one dimension per call, except `x` and `y` together on a Grid2D,
+        and then only if `x` keeps its dimension: the two are applied in order, so a
+        scalar `x` drops x and `y` is no longer present.
 
         Parameters
         ----------
@@ -897,11 +899,18 @@ class Dataset:
         ds.isel(element=range(100))
         ```
 
-        On a Grid2D, `x` and `y` can be selected together:
+        On a Grid2D, `x` and `y` can be selected together when `x` keeps its dimension:
 
         ```{python}
         ds = mikeio.read("../data/waves.dfs2")
         ds.isel(x=slice(10, 20), y=slice(0, 10))
+        ```
+
+        A scalar `x` drops the dimension, so `y` cannot follow it in the same call:
+
+        ```{python}
+        ds.isel(x=slice(10, 20), y=0)
+        ds.isel(y=0)
         ```
 
         """
