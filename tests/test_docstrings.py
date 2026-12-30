@@ -19,7 +19,7 @@ import io
 import logging
 import os
 import pkgutil
-import tempfile
+import shutil
 import traceback
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,7 @@ from typing import Any
 import griffe
 import matplotlib
 import mikeio
+import pytest
 from griffe import Parser
 from mikeio import generic
 
@@ -128,26 +129,34 @@ def example_blocks(doc: str) -> list[str]:
     return BLOCK.findall(doc)
 
 
-def run_examples(blocks: list[str], name: str) -> None:
-    """Run a docstring's example blocks in order, in one fresh namespace.
+@pytest.fixture(scope="session")
+def example_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A directory whose `data` holds the test files, so `../data/…` resolves.
 
-    The working directory is a temporary one with `../data` pointing at
-    `tests/testdata`, which is where the docstrings read their files: Quarto runs
-    them from `docs/api/`, next to the `docs/data` symlink.
+    Quarto runs the examples from `docs/api/`, next to the `docs/data` symlink; this is
+    the same layout. Windows without symlink privilege gets a copy, once per session.
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "data").symlink_to(TESTDATA)
-        work = Path(tmp) / "work"
-        work.mkdir()
-        cwd = os.getcwd()
-        os.chdir(work)
-        try:
-            namespace: dict[str, Any] = {"__name__": "__docstring__"}
-            for block in blocks:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    exec(compile(block, name, "exec"), namespace)  # noqa: S102
-        finally:
-            os.chdir(cwd)
+    root = tmp_path_factory.mktemp("examples")
+    data = root / "data"
+    try:
+        data.symlink_to(TESTDATA)
+    except OSError:
+        shutil.copytree(TESTDATA, data)
+    return root
+
+
+def run_examples(blocks: list[str], name: str, work: Path) -> None:
+    """Run a docstring's example blocks in order, in one fresh namespace."""
+    work.mkdir(parents=True, exist_ok=True)
+    cwd = os.getcwd()
+    os.chdir(work)
+    try:
+        namespace: dict[str, Any] = {"__name__": "__docstring__"}
+        for block in blocks:
+            with contextlib.redirect_stdout(io.StringIO()):
+                exec(compile(block, name, "exec"), namespace)  # noqa: S102
+    finally:
+        os.chdir(cwd)
 
 
 # One docstring per page-order dependency: each uses `mikeio` or a geometry that a
@@ -182,7 +191,7 @@ DO_NOT_RUN_ALONE = {
 NOT_RUN = {"mikeio.dataset._dataset.from_polars"}
 
 
-def test_docstring_examples_run_on_their_own() -> None:
+def test_docstring_examples_run_on_their_own(example_root: Path) -> None:
     failures: dict[str, str] = {}
     with_blocks = 0
     for key, obj in sorted(public_objects().items()):
@@ -193,7 +202,7 @@ def test_docstring_examples_run_on_their_own() -> None:
         if key in NOT_RUN:
             continue
         try:
-            run_examples(blocks, key)
+            run_examples(blocks, key, example_root / key.replace(".", "_"))
         except Exception:
             failures[key] = traceback.format_exc().strip().splitlines()[-1]
         finally:
