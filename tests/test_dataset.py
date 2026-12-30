@@ -91,6 +91,48 @@ def test_properties(ds1: Dataset) -> None:
     assert isinstance(ds1.items[0], ItemInfo)
 
 
+def test_contains_checks_item_names(ds1: Dataset) -> None:
+    assert "Foo" in ds1
+    assert "Nonexistent" not in ds1
+    assert 0 not in ds1  # an item number is not a name
+    assert ds1["Foo"] not in ds1  # nor is a DataArray
+
+
+def test_setitem_by_name_does_not_rename_source(ds1: Dataset) -> None:
+    ds1["Copy"] = ds1["Foo"]
+
+    assert ds1.names == ["Foo", "Bar", "Copy"]
+    assert ds1["Foo"].name == "Foo"
+    assert ds1["Copy"].name == "Copy"
+    assert ds1["Copy"] is not ds1["Foo"]
+    np.testing.assert_array_equal(ds1["Copy"].to_numpy(), ds1["Foo"].to_numpy())
+
+
+def test_setitem_by_name_replaces_in_place_of_existing_item(ds1: Dataset) -> None:
+    ds1["Foo"] = ds1["Foo"] + 1.0
+
+    assert ds1.names == ["Foo", "Bar"]  # item numbers unchanged
+    assert ds1["Foo"].to_numpy()[0, 0] == pytest.approx(1.1)
+
+
+def test_setitem_by_position_keeps_the_name_at_that_position(ds1: Dataset) -> None:
+    bar = ds1["Bar"]
+    ds1[0] = bar
+
+    assert ds1.names == ["Foo", "Bar"]
+    assert ds1["Foo"].name == "Foo"
+    assert ds1["Foo"].to_numpy()[0, 0] == pytest.approx(0.2)
+    assert bar.name == "Bar"
+
+
+def test_constructor_from_mapping_does_not_rename_source(ds1: Dataset) -> None:
+    foo = ds1["Foo"]
+    ds = mikeio.Dataset({"Renamed": foo})
+
+    assert ds.names == ["Renamed"]
+    assert foo.name == "Foo"
+
+
 def test_insert(ds1: Dataset) -> None:
     da = ds1[0].copy()
     da.name = "Baz"

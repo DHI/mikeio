@@ -56,6 +56,19 @@ def _to_safe_name(name: str) -> str:
     return re.sub("_+", "_", tmp)  # Collapse multiple underscores
 
 
+def _named(da: DataArray, name: str) -> DataArray:
+    """Return `da` itself if it already has `name`, else a renamed copy.
+
+    The caller's DataArray is never renamed: `ds["b"] = ds["a"]` must leave
+    item "a" as it was, as in pandas and xarray.
+    """
+    if da.name == name:
+        return da
+    renamed = da.copy()
+    renamed.name = name
+    return renamed
+
+
 class Dataset:
     """Dataset containing one or more DataArrays with common geometry and time.
 
@@ -252,9 +265,7 @@ class Dataset:
         data: DataArray | Sequence[DataArray] | Mapping[str, DataArray],
     ) -> dict[str, DataArray]:
         if isinstance(data, Mapping):
-            for key, da in data.items():
-                da.name = key
-            return {key: da for key, da in data.items()}
+            return {key: _named(da, key) for key, da in data.items()}
 
         if isinstance(data, DataArray):
             data = [data]
@@ -616,6 +627,10 @@ class Dataset:
     def __iter__(self) -> Iterator[DataArray]:
         yield from self._data_vars.values()
 
+    def __contains__(self, key: object) -> bool:
+        """Whether the Dataset has an item with this name, e.g. `"U velocity" in ds`."""
+        return isinstance(key, str) and key in self._data_vars
+
     def __setitem__(self, key: int | str, value: DataArray) -> None:
         self.__set_or_insert_item(key, value, insert=False)
 
@@ -638,13 +653,13 @@ class Dataset:
                 values.insert(key, value)
                 self._data_vars = dict(zip(keys, values))
             else:
+                # The position keeps its item name; the value takes that name.
                 key_str = self.names[key]
-                self._data_vars[key_str] = value
-                self._set_name_attr(item_name, value)
+                self._data_vars[key_str] = _named(value, key_str)
+                self._set_name_attr(key_str, self._data_vars[key_str])
         else:
-            value.name = key
-            self._data_vars[key] = value
-            self._set_name_attr(key, value)
+            self._data_vars[key] = _named(value, key)
+            self._set_name_attr(key, self._data_vars[key])
 
     def insert(self, key: int, value: DataArray) -> None:
         """Insert DataArray in a specific position.
