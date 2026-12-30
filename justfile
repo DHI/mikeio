@@ -37,4 +37,3 @@ perftest:
 docs:
     cd docs && uv run quartodoc build && uv run quarto render
     test -f docs/_site/index.html || { echo "Error: index.html not found. Quarto render failed."; exit 1; }
-    cd docs && uv run python generate_llms_txt.py
