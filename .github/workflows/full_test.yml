@@ -41,5 +41,8 @@ jobs:
       - name: Type check
         run: just typecheck
 
+      - name: Type check with ty
+        run: just tycheck
+
       - name: Test
         run: just test

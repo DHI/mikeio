@@ -1,5 +1,5 @@
-# Run all checks: lint, layers, typecheck, test
-check: lint layers typecheck test
+# Run all checks: lint, layers, typecheck, tycheck, test
+check: lint layers typecheck tycheck test
 
 # Build package (after typecheck and test)
 build: typecheck test
@@ -24,6 +24,10 @@ layers:
 # Type check with mypy
 typecheck:
     uv run mypy .
+
+# Type check with ty (second checker; existing diagnostics are in ty-baseline.json)
+tycheck:
+    uvx ty@1.5.0 check
 
 # Generate HTML coverage report
 coverage:

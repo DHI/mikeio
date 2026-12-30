@@ -125,3 +125,23 @@ disallow_untyped_defs = true
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
 module = ["pandas", "mikecore.*", "tqdm", "scipy.*", "shapely.*"]
+
+[tool.ty]
+baseline = "ty-baseline.json"
+
+[tool.ty.terminal]
+# Warnings are informational: the unused-ignore ones are mypy's, not ty's.
+error-on-warning = false
+
+[tool.ty.src]
+# Same scope as mypy, plus notebooks, which mypy never sees.
+exclude = [
+    "**/test_dfsu_plot*",
+    "**/test_notebooks*",
+    "**/test_consistency*",
+    "**/conftest*",
+    "**/test_pfs*",
+    "docs",
+    "notebooks",
+    "roadmap",
+]

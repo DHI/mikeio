@@ -22,5 +22,6 @@ tests/testdata/pfs/** -text
 *.pdf binary
 
 *.ipynb linguist-language=Python
+/ty-baseline.json linguist-generated=true
 docs/* linguist-documentation
 docsrc/* linguist-documentation
