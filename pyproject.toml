@@ -37,7 +37,7 @@ classifiers = [
 ]
 
 [dependency-groups]
-test = ["pytest", "hypothesis", "pytest-cov", "mypy==1.19.1", "shapely", "pyproj", "polars", "import-linter"]
+test = ["pytest", "hypothesis", "pytest-cov", "mypy==1.19.1", "shapely", "pyproj", "polars", "import-linter", "griffe==1.1.0"]
 
 dev = [
     {include-group = "test"},
@@ -100,6 +100,12 @@ select = [
 extend-select = ["F822"]
 preview = true
 explicit-preview-rules = true
+
+[tool.ruff.lint.pydocstyle]
+# The section names and order that CONTRIBUTING.md -> Docstrings describes. Only the
+# D rules selected above are checked today; the migration in
+# roadmap/ai-agent-documentation.md adds the rest of "D" one file at a time.
+convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D"]

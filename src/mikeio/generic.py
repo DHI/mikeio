@@ -1072,24 +1072,30 @@ class DerivedItem:
 
     Parameters
     ----------
-    item: ItemInfo
-        ItemInfo object for the derived item
-    func: Callable[[Mapping[str, np.ndarray]], np.ndarray] | None
+    name
+        Name of the derived item.
+    type
+        EUM type of the derived item.
+    unit
+        EUM unit of the derived item; `None` uses the default unit for the type.
+    func
         Function to compute the derived item from a mapping of item names to data arrays.
-        If None, the item data will be returned directly from the mapping using the item's name.
-        Default is None.
+        If `None`, the item data is returned directly from the mapping using the item's name.
 
-    Example
-    -------
+    Examples
+    --------
     ```{python}
     import numpy as np
     import mikeio
     from mikeio.generic import DerivedItem
 
     item = DerivedItem(
-            item=ItemInfo("Current Speed", mikeio.EUMType.Current_Speed),
-            func=lambda x: np.sqrt(x["U velocity"] ** 2 + x["V velocity"] ** 2),
-        )
+        name="Current Speed",
+        type=mikeio.EUMType.Current_Speed,
+        func=lambda x: np.sqrt(x["U velocity"] ** 2 + x["V velocity"] ** 2),
+    )
+    item.item
+    ```
 
     """
 
