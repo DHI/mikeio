@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import pytest
 import matplotlib as mpl
@@ -215,3 +217,72 @@ def test_plot_point_spectrum() -> None:
         da_pt.plot.patch()
     da_pt.plot.contour()
     da_pt.plot.contourf()
+
+
+def test_layered_plot_warning_points_at_caller() -> None:
+    da = mikeio.read("tests/testdata/oresund_sigma_z.dfsu", time=0)["Temperature"]
+    with pytest.warns(FutureWarning, match="surface layer") as record:
+        da.plot()
+    assert record[0].filename == __file__
+
+
+def _vertical_column() -> mikeio.DataArray:
+    ds = mikeio.read("tests/testdata/oresund_sigma_z.dfsu")
+    return ds.sel(x=333934.1, y=6158101.5)["Temperature"]
+
+
+def test_timeseries_dates_formatted_on_the_figure_of_ax() -> None:
+    import matplotlib.pyplot as plt
+
+    _, ax = plt.subplots()
+    plt.figure()  # the current figure is not the one holding ax
+    mikeio.read("tests/testdata/HD2D.dfsu")[0].isel(element=0).plot(ax=ax)
+    assert ax.get_xticklabels()[0].get_rotation() == 30
+    plt.close("all")
+
+
+def test_vertical_column_legend_goes_to_ax() -> None:
+    import matplotlib.pyplot as plt
+
+    _, ax = plt.subplots()
+    _, other_ax = plt.subplots()  # current axes
+    _vertical_column().plot(ax=ax)
+    assert ax.get_legend() is not None
+    assert other_ax.get_legend() is None
+    plt.close("all")
+
+
+def test_spectrum_hm0_is_computed_only_when_plotting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import mikeio.dataset._data_plot as data_plot
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("Hm0 computed")
+
+    monkeypatch.setattr(data_plot, "_calc_Hm0", fail)
+    da = mikeio.read("tests/testdata/spectra/line_spectra.dfsu")[0]
+    da.isel(time=0)
+    with pytest.raises(AssertionError, match="Hm0 computed"):
+        da.plot()
+
+
+def test_2d_spectrum_plots_on_given_polar_ax() -> None:
+    import matplotlib.pyplot as plt
+
+    da = mikeio.read("tests/testdata/spectra/pt_spectra.dfsu")[0]
+    _, ax = plt.subplots(subplot_kw={"projection": "polar"})
+    assert da.plot(ax=ax) is ax
+    assert da.plot.contour(ax=ax, add_colorbar=False) is ax
+    assert len(plt.get_fignums()) == 1
+    plt.close("all")
+
+
+def test_2d_spectrum_rejects_non_polar_ax() -> None:
+    import matplotlib.pyplot as plt
+
+    da = mikeio.read("tests/testdata/spectra/pt_spectra.dfsu")[0]
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError, match="polar"):
+        da.plot(ax=ax)
+    plt.close("all")

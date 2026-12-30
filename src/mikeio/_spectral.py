@@ -24,6 +24,7 @@ def plot_2dspectrum(
     levels: int | Sequence[float] | None = None,
     figsize: tuple[float, float] = (7, 7),
     add_colorbar: bool = True,
+    ax: Axes | None = None,
 ) -> Axes:
     """Plot spectrum in polar coordinates.
 
@@ -61,6 +62,10 @@ def plot_2dspectrum(
         specify size of figure, default (7, 7)
     add_colorbar: bool, optional
         Add colorbar to plot, default True
+    ax: matplotlib.projections.polar.PolarAxes, optional
+        Polar axes to plot on, e.g. from
+        ``plt.subplots(subplot_kw={"projection": "polar"})``.
+        By default a new figure of size ``figsize`` is created.
 
     Returns
     -------
@@ -82,9 +87,14 @@ def plot_2dspectrum(
         freq = 1.0 / np.flip(freq)
         spectrum = np.fliplr(spectrum)
 
-    fig = plt.figure(figsize=figsize)
-    ax = plt.subplot(111, polar=True)  # type: ignore
-    assert isinstance(ax, PolarAxes)
+    if ax is None:
+        ax = plt.figure(figsize=figsize).add_subplot(polar=True)
+    if not isinstance(ax, PolarAxes):
+        raise ValueError(
+            "ax must be polar, e.g. plt.subplots(subplot_kw={'projection': 'polar'})"
+        )
+    fig = ax.get_figure()
+    assert fig is not None
     ax.set_theta_direction(-1)
     ax.set_theta_zero_location("N")
 
@@ -187,7 +197,7 @@ def plot_2dspectrum(
         ax.set_rmax(rmax)  # type: ignore
 
     if add_colorbar:
-        cbar = fig.colorbar(colorax)
+        cbar = fig.colorbar(colorax, ax=ax)
         if label is None:
             label = "Energy Density [m*m/Hz/deg]"
         cbar.set_label(label, rotation=270)
