@@ -1,5 +1,6 @@
 from __future__ import annotations
 import warnings
+from datetime import datetime
 from typing import Sequence, Sized, Any
 from pathlib import Path
 
@@ -15,7 +16,6 @@ from ..dfs._dfs import (
     _opened,
     _select_items,
     _valid_item_numbers,
-    _valid_timesteps,
 )
 from .._spectral import calc_Hm0_from_spectrum
 from .._options import _item_txt, _show_progress
@@ -47,10 +47,7 @@ class DfsuSpectral:
         self._filename = info.filename
         self._type = info.type
         self._deletevalue = info.deletevalue
-        self._equidistant = info.equidistant
-        self._start_time = info.start_time
         self._timestep = info.timestep
-        self._n_timesteps = info.n_timesteps
         self._title = info.title
         self._items = info.items
         self._time_axis = info.time_axis
@@ -72,10 +69,10 @@ class DfsuSpectral:
             out.append(f"projection: {self.geometry.projection_string}")
         out.extend(_item_txt(self.items))
         if self.n_timesteps == 1:
-            out.append(f"time: time-invariant file (1 step) at {self.time[0]}")
+            out.append(f"time: time-invariant file (1 step) at {self.start_time}")
         else:
             out.append(
-                f"time: {str(self.time[0])} - {str(self.time[-1])} ({self.n_timesteps} records)"
+                f"time: {self.start_time} - {self.end_time} ({self.n_timesteps} records)"
             )
         return str.join("\n", out)
 
@@ -102,14 +99,14 @@ class DfsuSpectral:
         return self._items
 
     @property
-    def start_time(self) -> pd.Timestamp:
+    def start_time(self) -> datetime:
         """File start time."""
-        return self._start_time
+        return self._time_axis.start_time
 
     @property
     def n_timesteps(self) -> int:
         """Number of time steps."""
-        return self._n_timesteps
+        return self._time_axis.n_timesteps
 
     @property
     def timestep(self) -> float:
@@ -119,7 +116,7 @@ class DfsuSpectral:
     @property
     def end_time(self) -> pd.Timestamp:
         """File end time."""
-        if self._equidistant:
+        if self._time_axis.is_equidistant:
             return self.time[-1]
         else:
             # read the last timestep
@@ -129,16 +126,7 @@ class DfsuSpectral:
     @property
     def time(self) -> pd.DatetimeIndex:
         """Time axis of the file."""
-        if self._equidistant:
-            return pd.date_range(
-                start=self.start_time,
-                periods=self.n_timesteps,
-                freq=f"{int(self.timestep)}s",
-            )
-        else:
-            raise NotImplementedError(
-                "Non-equidistant time axis. Read the data to get time."
-            )
+        return self._time_axis.index()
 
     @property
     def title(self) -> str:
@@ -323,7 +311,7 @@ class DfsuSpectral:
                 stacklevel=2,
             )
 
-        single_time_selected, time_steps = _valid_timesteps(self._time_axis, time)
+        single_time_selected, time_steps = self._time_axis.select(time)
 
         if self._type == DfsuFileType.DfsuSpectral2D:
             _validate_elements_and_geometry_sel(elements, area=area, x=x, y=y)
@@ -374,7 +362,7 @@ class DfsuSpectral:
 
                 t_seconds[i] = itemdata.Time
 
-        time = pd.to_datetime(t_seconds, unit="s", origin=self.start_time)
+        time = self._time_axis.to_datetime(t_seconds)
         return Dataset.from_numpy(
             data_list,
             time=time,

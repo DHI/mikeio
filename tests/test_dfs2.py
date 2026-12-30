@@ -876,8 +876,8 @@ def is_header_unchanged_on_read_write(tmp_path: Path, filename: str) -> None:
     assert b.nx == a.nx
     assert b.ny == a.ny
     assert b._projstr == a._projstr
-    assert b._n_timesteps == a._n_timesteps
-    assert b._start_time == a._start_time
+    assert b.n_timesteps == a.n_timesteps
+    assert b.start_time == a.start_time
     assert b._time_axis.axis_type == a._time_axis.axis_type
     assert b.items == a.items
 

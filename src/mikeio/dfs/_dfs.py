@@ -1,5 +1,5 @@
 from __future__ import annotations
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -15,16 +15,15 @@ from tqdm import tqdm, trange
 from mikecore.DfsFile import (
     DfsDynamicItemInfo,
     DfsFile,
-    TimeAxisType,
 )
 from mikecore.DfsFileFactory import DfsFileFactory
 from mikecore.Projections import Cartography
 
 from ..dataset import Dataset
 from ._custom_blocks import read_custom_blocks
+from ._time_axis import _TimeAxis
 from ..eum import ItemInfo, ItemInfoList
 from ..exceptions import ItemsError
-from .._time import DateTimeSelector
 from .._options import _item_txt, _show_progress
 from .._path import normalize_path
 
@@ -51,63 +50,6 @@ def _opened(handle: _H) -> Iterator[_H]:
         handle.Close()
 
 
-@dataclass(frozen=True)
-class _TimeAxisInfo:
-    """The values of a file's temporal axis that MIKE IO reads after the header.
-
-    Copied out of the file once, inside the block that holds its handle, so
-    time selections can be validated and time properties answered without
-    opening the file again.
-    """
-
-    axis_type: TimeAxisType
-    n_timesteps: int
-    start_time_offset: float
-    start_datetime: datetime | None
-    """Calendar axes only."""
-    time_step: float | None
-    """Equidistant axes only, in the axis' own time unit."""
-    time_step_seconds: float | None
-    """Equidistant axes only."""
-    time_span: float | None
-    """Non-equidistant axes only, in the axis' own time unit."""
-
-    @staticmethod
-    def from_mikecore(time_axis: Any) -> _TimeAxisInfo:
-        """Copy the values from a mikecore temporal axis of an open file."""
-        axis_type = TimeAxisType(time_axis.TimeAxisType)
-        is_calendar = axis_type in (
-            TimeAxisType.CalendarEquidistant,
-            TimeAxisType.CalendarNonEquidistant,
-        )
-        is_equidistant = axis_type in (
-            TimeAxisType.CalendarEquidistant,
-            TimeAxisType.TimeEquidistant,
-        )
-        is_non_equidistant = axis_type in (
-            TimeAxisType.CalendarNonEquidistant,
-            TimeAxisType.TimeNonEquidistant,
-        )
-        return _TimeAxisInfo(
-            axis_type=axis_type,
-            n_timesteps=time_axis.NumberOfTimeSteps,
-            start_time_offset=time_axis.StartTimeOffset,
-            start_datetime=time_axis.StartDateTime if is_calendar else None,
-            time_step=time_axis.TimeStep if is_equidistant else None,
-            time_step_seconds=(
-                time_axis.TimeStepInSeconds() if is_equidistant else None
-            ),
-            time_span=time_axis.TimeSpan if is_non_equidistant else None,
-        )
-
-    @property
-    def is_equidistant(self) -> bool:
-        return self.axis_type in (
-            TimeAxisType.CalendarEquidistant,
-            TimeAxisType.TimeEquidistant,
-        )
-
-
 @dataclass
 class DfsHeader:
     n_items: int
@@ -124,7 +66,7 @@ def _read_item_time_steps(
     filename: str,
     item_numbers: list[int],
     time_steps: Sequence[int],
-    time_axis: _TimeAxisInfo,
+    time_axis: _TimeAxis,
     deletevalue: float,
     store: Callable[[int, int, np.ndarray, float], None],
     error_bad_data: bool = True,
@@ -172,7 +114,7 @@ def _corrupt_time(
     filename: str,
     item_number: int,
     it: int,
-    time_axis: _TimeAxisInfo,
+    time_axis: _TimeAxis,
     error_bad_data: bool,
 ) -> float:
     """Raise for a corrupt timestep, or warn and return the time it should have."""
@@ -185,9 +127,8 @@ def _corrupt_time(
         raise ValueError(
             f"{message}; a corrupt timestep has no known time on a non-equidistant axis"
         )
-    assert time_axis.time_step is not None
     warnings.warn(message)
-    return time_axis.start_time_offset + it * time_axis.time_step
+    return time_axis.relative_time(it)
 
 
 def _fuzzy_item_search(
@@ -250,73 +191,6 @@ def _valid_item_numbers(
         raise ValueError("'items' must be unique")
 
     return item_numbers
-
-
-def _valid_timesteps(
-    time_axis: _TimeAxisInfo, time_steps: int | Sequence[int] | str | slice | None
-) -> tuple[bool, list[int]]:
-    """Validate a time selection against a file's temporal axis, before opening it."""
-    single_time_selected = False
-    if isinstance(time_steps, (int, datetime)):
-        single_time_selected = True
-
-    nt = time_axis.n_timesteps
-
-    if time_axis.axis_type != TimeAxisType.CalendarEquidistant:
-        # TODO is this the proper epoch, should this magic number be somewhere else?
-        start_time_file = datetime(1970, 1, 1)
-    else:
-        assert time_axis.start_datetime is not None
-        start_time_file = time_axis.start_datetime
-
-    if time_axis.is_equidistant:
-        assert time_axis.time_step is not None
-        time_step_file = time_axis.time_step
-
-        if time_step_file <= 0:
-            if nt > 1:
-                raise ValueError(
-                    f"Time step must be a positive number. Time step in the file is {time_step_file} seconds."
-                )
-
-            warnings.warn(
-                f"Time step is {time_step_file} seconds. This must be a positive number. Setting to 1 second."
-            )
-            time_step_file = 1
-
-        freq = pd.Timedelta(seconds=time_step_file)
-        time = pd.date_range(start_time_file, periods=nt, freq=freq)
-    elif time_axis.axis_type == TimeAxisType.CalendarNonEquidistant:
-        idx = list(range(nt))
-        if time_steps is None:
-            return False, idx
-
-        if isinstance(time_steps, int):
-            return True, [idx[time_steps]]
-
-        if isinstance(time_steps, Iterable):
-            # check that all elements are integers and are in the range of nt
-            if not all(isinstance(i, int) for i in time_steps):
-                raise ValueError("All elements in time_steps must be integers.")
-            if not all(0 <= i < nt for i in time_steps):  # type: ignore
-                raise ValueError(
-                    f"All elements in time_steps must be in the range of 0 to {nt - 1}."
-                )
-            return False, list(time_steps)  # type: ignore
-
-        raise TypeError(
-            f"Temporal selection with type: {type(time_steps)} is not supported"
-        )
-
-    dts = DateTimeSelector(time)
-
-    idx = dts.isel(time_steps)
-
-    if isinstance(time_steps, str):
-        if len(idx) == 1:
-            single_time_selected = True
-
-    return single_time_selected, idx
 
 
 def _item_numbers_by_name(
@@ -409,10 +283,7 @@ def _select_items(
 def write_dfs_data(*, dfs: DfsFile, ds: Dataset, n_spatial_dims: int) -> None:
     deletevalue = dfs.FileInfo.DeleteValueFloat  # ds.deletevalue
     has_no_time = "time" not in ds.dims
-    if ds.is_equidistant:
-        t_rel = np.zeros(ds.n_timesteps)
-    else:
-        t_rel = (ds.time - ds.time[0]).total_seconds()
+    t_rel = _TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis).to_relative(ds.time)
 
     for i in trange(ds.n_timesteps, disable=not _show_progress()):
         for item in range(ds.n_items):
@@ -438,42 +309,12 @@ class _Dfs123:
         if not path.exists():
             raise FileNotFoundError(path)
         self._filename = filename if filename else None
-        self._end_time = None
-        self._is_equidistant = True
         self._geometry: Any = None  # Handled by subclass
         with _opened(DfsFileFactory.DfsGenericOpen(self._filename)) as dfs:
-            self._time_axis = _TimeAxisInfo.from_mikecore(dfs.FileInfo.TimeAxis)
+            self._time_axis = _TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis)
             self._items = [
                 ItemInfo.from_mikecore_dynamic_item_info(info) for info in dfs.ItemInfo
             ]
-            if dfs.FileInfo.TimeAxis.TimeAxisType in {
-                TimeAxisType.CalendarEquidistant,
-                TimeAxisType.CalendarNonEquidistant,
-            }:
-                self._start_time = dfs.FileInfo.TimeAxis.StartDateTime
-            else:  # relative time axis
-                self._start_time = datetime(
-                    1970, 1, 1
-                )  # TODO is this the proper epoch, should this magic number be somewhere else?
-
-            if hasattr(dfs.FileInfo.TimeAxis, "TimeStep"):
-                self._timestep = (
-                    # some files have dt = 0 😳
-                    dfs.FileInfo.TimeAxis.TimeStepInSeconds()
-                    if dfs.FileInfo.TimeAxis.TimeStepInSeconds() > 0
-                    else 1
-                )  # TODO handle other timeunits
-
-                freq = pd.Timedelta(seconds=self._timestep)
-                self._time = pd.date_range(
-                    start=self._start_time,
-                    periods=dfs.FileInfo.TimeAxis.NumberOfTimeSteps,
-                    freq=freq,
-                )
-            else:
-                self._timestep = None
-                self._time = None
-            self._n_timesteps: int = dfs.FileInfo.TimeAxis.NumberOfTimeSteps
             projstr = dfs.FileInfo.Projection.WKTString
             self._projstr: str = "NON-UTM" if not projstr else projstr
             self._longitude: float = dfs.FileInfo.Projection.Longitude
@@ -494,11 +335,11 @@ class _Dfs123:
         out.append(f"geometry: {self.geometry}")
         out.extend(_item_txt(self.items))
 
-        if self._n_timesteps == 1:
+        if self.n_timesteps == 1:
             out.append("time: time-invariant file (1 step)")
         else:
-            out.append(f"time: {self._n_timesteps} steps")
-            out.append(f"start time: {self._start_time}")
+            out.append(f"time: {self.n_timesteps} steps")
+            out.append(f"start time: {self.start_time}")
 
         return str.join("\n", out)
 
@@ -522,36 +363,34 @@ class _Dfs123:
         return self._items
 
     @property
-    def time(self) -> pd.DatetimeIndex | None:
-        return self._time
+    def time(self) -> pd.DatetimeIndex:
+        """File time axis (only available for equidistant files; otherwise read the data)."""
+        return self._time_axis.index()
 
     @property
-    def start_time(self) -> pd.Timestamp:
+    def start_time(self) -> datetime:
         """File start time."""
-        return self._start_time
+        return self._time_axis.start_time
 
     @property
     def end_time(self) -> pd.Timestamp:
         """File end time."""
-        if self._end_time is None:
-            self._end_time = self.read(items=[0]).time[-1].to_pydatetime()  # type: ignore
-
-        return self._end_time
+        return self.read(items=[0], time=-1).time[-1].to_pydatetime()  # type: ignore
 
     @property
     def n_timesteps(self) -> int:
         """Number of time steps."""
-        return self._n_timesteps
+        return self._time_axis.n_timesteps
 
     @property
     def timestep(self) -> Any:
         """Time step size in seconds."""
         # this will fail if the TimeAxisType is not calendar and equidistant, but that is ok
-        if self._time_axis.time_step_seconds is None:
+        if self._time_axis.header_step is None:
             raise AttributeError(
                 f"A {self._time_axis.axis_type.name} time axis has no time step"
             )
-        return self._time_axis.time_step_seconds
+        return self._time_axis.header_step
 
     @property
     def projection_string(self) -> str:

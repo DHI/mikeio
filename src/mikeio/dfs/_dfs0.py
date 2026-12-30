@@ -15,7 +15,6 @@ from mikecore.eum import eumQuantity
 from .._version import __dfs_version__
 from ..dataset import Dataset
 from ._dfs import (
-    _TimeAxisInfo,
     _get_item_info,
     _opened,
     _valid_item_numbers,
@@ -25,7 +24,8 @@ from ._custom_blocks import (
     readonly_custom_blocks,
     write_custom_blocks,
 )
-from ..eum import TimeStepUnit, ItemInfoList
+from ._time_axis import _create_calendar_axis, _TimeAxis
+from ..eum import ItemInfoList
 from .._time import DateTimeSelector
 from .._options import _item_txt
 from .._path import normalize_output_path, normalize_path
@@ -44,21 +44,14 @@ def write_dfs0(
     builder.SetDataType(1)
     builder.SetGeographicalProjection(factory.CreateProjectionUndefined())
 
-    system_start_time = dataset.time[0]
-
-    if dataset.is_equidistant:
-        if len(dataset.time) == 1:
-            dt = 1.0  # TODO
-        else:
-            dt = (dataset.time[1] - dataset.time[0]).total_seconds()
-
-        temporal_axis = factory.CreateTemporalEqCalendarAxis(
-            TimeStepUnit.SECOND, system_start_time, 0, dt
-        )
+    if len(dataset.time) == 1 or not dataset.is_equidistant:
+        dt = 1.0  # TODO
     else:
-        temporal_axis = factory.CreateTemporalNonEqCalendarAxis(
-            TimeStepUnit.SECOND, system_start_time
-        )
+        dt = (dataset.time[1] - dataset.time[0]).total_seconds()
+
+    temporal_axis = _create_calendar_axis(
+        dataset.time, equidistant=dataset.is_equidistant, step=dt
+    )
 
     builder.SetTemporalAxis(temporal_axis)
     builder.SetItemStatisticsType(StatType.RegularStat)
@@ -80,7 +73,9 @@ def write_dfs0(
     with _opened(builder.GetFile()) as dfs:
         delete_value = dfs.FileInfo.DeleteValueFloat
 
-        t_seconds = (dataset.time - dataset.time[0]).total_seconds().values
+        t_seconds = (
+            (dataset.time - dataset.time[0].floor("s")).total_seconds().to_numpy()
+        )
 
         data = np.array(dataset.to_numpy(), order="F").astype(np.float64).T
         data[np.isnan(data)] = delete_value
@@ -113,26 +108,13 @@ class Dfs0:
             raise FileNotFoundError(path)
 
         with _opened(DfsFileFactory.DfsGenericOpen(str(path))) as dfs:
-            self._time_axis = _TimeAxisInfo.from_mikecore(dfs.FileInfo.TimeAxis)
+            self._time_axis = _TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis)
             self._deletevalue_double: float = dfs.FileInfo.DeleteValueDouble
             self._deletevalue_float: float = dfs.FileInfo.DeleteValueFloat
             self._title = dfs.FileInfo.FileTitle
 
             # Read items
             self._items = _get_item_info(dfs.ItemInfo)
-
-            self._timeaxistype = dfs.FileInfo.TimeAxis.TimeAxisType
-
-            if self._timeaxistype in {
-                TimeAxisType.CalendarEquidistant,
-                TimeAxisType.CalendarNonEquidistant,
-            }:
-                self._start_time: datetime | None = dfs.FileInfo.TimeAxis.StartDateTime
-            else:  # relative time axis
-                self._start_time = None
-
-            # time
-            self._n_timesteps: int = dfs.FileInfo.TimeAxis.NumberOfTimeSteps
 
             # Must happen inside this block: mikecore's block values are views
             # over memory owned by the dfs library (see Dataset.custom_blocks).
@@ -142,7 +124,7 @@ class Dfs0:
 
     def __repr__(self) -> str:
         out = ["<mikeio.Dfs0>"]
-        out.append(f"timeaxis: {repr(self._timeaxistype)}")
+        out.append(f"timeaxis: {repr(self._time_axis.axis_type)}")
 
         out.extend(_item_txt(self.items))
 
@@ -187,10 +169,8 @@ class Dfs0:
         data = [matrix[:, i] for i in range(ncol)]
 
         t_seconds = raw_data[:, 0]
-        if self._start_time is not None:
-            ftime = pd.to_datetime(t_seconds, unit="s", origin=self.start_time).round(
-                freq="ms"
-            )
+        if self._time_axis.is_calendar:
+            ftime = self._time_axis.to_datetime(t_seconds).round(freq="ms")
         else:
             # relative time use timedelta
             ftime = pd.to_timedelta(t_seconds, unit="s")
@@ -211,8 +191,9 @@ class Dfs0:
         )
 
         # select time steps
-        if self._timeaxistype == TimeAxisType.CalendarNonEquidistant and isinstance(
-            time, str
+        if (
+            self._time_axis.axis_type == TimeAxisType.CalendarNonEquidistant
+            and isinstance(time, str)
         ):
             return ds.sel(time=time)
 
@@ -278,52 +259,42 @@ class Dfs0:
     @property
     def start_time(self) -> datetime | None:
         """File start time."""
-        return self._start_time
+        return self._time_axis.start_time if self._time_axis.is_calendar else None
 
     @cached_property
     def end_time(self) -> datetime | None:
         """File end time."""
-        if self.start_time is None:
+        axis = self._time_axis
+        if not axis.is_calendar:
             return None
-        if self._time_axis.is_equidistant:
-            dt = self._time_axis.time_step
-            assert dt is not None
-            n_steps = self._time_axis.n_timesteps
-            timespan = dt * (n_steps - 1)
-        else:
-            assert self._time_axis.time_span is not None
-            timespan = self._time_axis.time_span
-
-        return self.start_time + timedelta(seconds=timespan)
+        if axis.is_equidistant:
+            return axis.origin + timedelta(
+                seconds=axis.relative_time(axis.n_timesteps - 1)
+            )
+        assert axis.span is not None
+        return axis.start_time + timedelta(seconds=axis.span)
 
     @property
     def n_timesteps(self) -> int:
         """Number of time steps."""
-        return self._n_timesteps
+        return self._time_axis.n_timesteps
 
     @property
     def timestep(self) -> float:
         """Time step size in seconds."""
-        if self._timeaxistype == TimeAxisType.CalendarEquidistant:
-            return self._time_axis.time_step  # type: ignore
+        if self._time_axis.is_calendar and self._time_axis.header_step is not None:
+            return self._time_axis.header_step
         else:
             raise ValueError("Time axis type not supported")
 
     @property
     def time(self) -> pd.DatetimeIndex:
         """File all datetimes."""
-        if self._timeaxistype == TimeAxisType.CalendarEquidistant:
-            freq = pd.Timedelta(seconds=self.timestep)
-            return pd.date_range(
-                start=self.start_time,
-                periods=self.n_timesteps,
-                freq=freq,
-            )
-
-        elif self._timeaxistype == TimeAxisType.CalendarNonEquidistant:
-            return self.read().time
-        else:
+        if not self._time_axis.is_calendar:
             raise ValueError("Time axis type not supported")
+        if self._time_axis.is_equidistant:
+            return self._time_axis.index()
+        return self.read().time
 
     @property
     def title(self) -> str:

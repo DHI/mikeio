@@ -7,7 +7,6 @@ from collections.abc import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
-import pandas as pd
 from tqdm import tqdm
 
 from mikecore.DfsFactory import DfsBuilder, DfsFactory
@@ -20,15 +19,13 @@ from .._version import __dfs_version__
 from ..dataset import Dataset
 from ._dfs import (
     _Dfs123,
-    _TimeAxisInfo,
     _opened,
     _select_items,
     _valid_item_numbers,
-    _valid_timesteps,
     write_dfs_data,
 )
 from ._custom_blocks import readonly_custom_blocks, write_custom_blocks
-from ..eum import TimeStepUnit
+from ._time_axis import _create_calendar_axis, _TimeAxis
 from ..spatial import Grid2D
 from .._options import _show_progress
 from .._path import normalize_output_path, normalize_path
@@ -72,14 +69,11 @@ def _write_dfs2_header(filename: str | Path, ds: Dataset, title: str = "") -> Df
 
     builder.SetGeographicalProjection(proj)
 
-    timestep_unit = TimeStepUnit.SECOND
-    dt = ds.timestep or 1.0  # It can not be None
-    if ds.is_equidistant:
-        time_axis = factory.CreateTemporalEqCalendarAxis(
-            timestep_unit, ds.time[0], 0, dt
-        )
-    else:
-        time_axis = factory.CreateTemporalNonEqCalendarAxis(timestep_unit, ds.time[0])
+    time_axis = _create_calendar_axis(
+        ds.time,
+        equidistant=ds.is_equidistant,
+        step=ds.timestep or 1.0,  # It can not be None
+    )
     builder.SetTemporalAxis(time_axis)
 
     for item in ds.items:
@@ -212,7 +206,7 @@ class Dfs2(_Dfs123):
         n_items = len(item_numbers)
         items = _select_items(self.items, item_numbers)
 
-        single_time_selected, time_steps = _valid_timesteps(self._time_axis, time)
+        single_time_selected, time_steps = self._time_axis.select(time)
         nt = len(time_steps) if not single_time_selected else 1
 
         shape: tuple[int, ...]
@@ -262,7 +256,7 @@ class Dfs2(_Dfs123):
 
                 t_seconds[i] = itemdata.Time
 
-        time = pd.to_datetime(t_seconds, unit="s", origin=self.start_time)
+        time = self._time_axis.to_datetime(t_seconds)
 
         return Dataset.from_numpy(
             data_list,
@@ -302,8 +296,7 @@ class Dfs2(_Dfs123):
         with _opened(DfsFileFactory.Dfs2FileOpenAppend(str(self._filename))) as dfs:
             write_dfs_data(dfs=dfs, ds=ds, n_spatial_dims=2)
 
-            self._n_timesteps = dfs.FileInfo.TimeAxis.NumberOfTimeSteps
-            self._time_axis = _TimeAxisInfo.from_mikecore(dfs.FileInfo.TimeAxis)
+            self._time_axis = _TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis)
 
     @property
     def geometry(self) -> Grid2D:
@@ -334,7 +327,7 @@ class Dfs2(_Dfs123):
     @property
     def shape(self) -> tuple[int, ...]:
         """Tuple with number of values in the t-, y-, x-direction."""
-        return (self._n_timesteps, self.geometry.ny, self.geometry.nx)
+        return (self.n_timesteps, self.geometry.ny, self.geometry.nx)
 
     @property
     def nx(self) -> int:
