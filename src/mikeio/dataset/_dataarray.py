@@ -1812,31 +1812,34 @@ class DataArray:
 
     # ============= MATH operations ===========
 
+    # NumPy does not defer to the reflected operations for an ndarray on the left
+    # (it broadcasts it over the DataArray as an object array), so the operand
+    # here is a DataArray or a scalar.
     def __radd__(self, other: DataArray | float) -> DataArray:
         return self.__add__(other)
 
-    def __add__(self, other: DataArray | float) -> DataArray:
+    def __add__(self, other: DataArray | np.ndarray | float) -> DataArray:
         return self._apply_math_operation(other, np.add)
 
     def __rsub__(self, other: DataArray | float) -> DataArray:
         return other + self.__neg__()
 
-    def __sub__(self, other: DataArray | float) -> DataArray:
+    def __sub__(self, other: DataArray | np.ndarray | float) -> DataArray:
         return self._apply_math_operation(other, np.subtract)
 
     def __rmul__(self, other: DataArray | float) -> DataArray:
         return self.__mul__(other)
 
-    def __mul__(self, other: DataArray | float) -> DataArray:
+    def __mul__(self, other: DataArray | np.ndarray | float) -> DataArray:
         return self._apply_math_operation(other, np.multiply)
 
     def __pow__(self, other: float) -> DataArray:
         return self._apply_math_operation(other, np.power)
 
-    def __truediv__(self, other: DataArray | float) -> DataArray:
+    def __truediv__(self, other: DataArray | np.ndarray | float) -> DataArray:
         return self._apply_math_operation(other, np.divide)
 
-    def __floordiv__(self, other: DataArray | float) -> DataArray:
+    def __floordiv__(self, other: DataArray | np.ndarray | float) -> DataArray:
         return self._apply_math_operation(other, np.floor_divide)
 
     def __mod__(self, other: float) -> DataArray:
@@ -1864,7 +1867,7 @@ class DataArray:
 
     def _apply_math_operation(
         self,
-        other: DataArray | float,
+        other: DataArray | np.ndarray | float,
         func: Callable,
     ) -> DataArray:
         """Apply a binary math operation with a scalar, an array or another DataArray."""
