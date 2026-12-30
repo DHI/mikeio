@@ -58,7 +58,9 @@ def isel(
     Name the dimension with its keyword, such as `time` or `element`; which
     dimensions exist depends on the geometry, and [](`mikeio.Dataset.dims`) lists
     them. A single index drops the dimension; a list, range or slice keeps it.
-    Select along one dimension per call, except `x` and `y` together on a Grid2D.
+    Select along one dimension per call, except `x` and `y` together on a Grid2D,
+    and then only if `x` keeps its dimension: the two are applied in order, so a
+    scalar `x` drops x and `y` is no longer present.
 
     Parameters
     ----------
@@ -109,11 +111,18 @@ def isel(
     ds.isel(element=range(100))
     ```
 
-    On a Grid2D, `x` and `y` can be selected together:
+    On a Grid2D, `x` and `y` can be selected together when `x` keeps its dimension:
 
     ```{python}
     ds = mikeio.read("../data/waves.dfs2")
     ds.isel(x=slice(10, 20), y=slice(0, 10))
+    ```
+
+    A scalar `x` drops the dimension, so `y` cannot follow it in the same call; select
+    `y` first in a call of its own:
+
+    ```{python}
+    ds.isel(y=slice(0, 10)).isel(x=0)
     ```
 
     """
@@ -198,7 +207,8 @@ Examples are executable Quarto blocks: the docs build runs them, so the API refe
 real output and an example that raises fails the build.
 
 `tests/test_docstrings.py` runs each docstring's blocks on their own, so an example that needs a
-name another docstring on the same page defined fails `just test` as well.
+name another docstring on the same page defined fails `just test` as well — except for the
+docstrings listed in its `DO_NOT_RUN_ALONE`, which the test fails if that list grows.
 
 - The examples in one docstring run on their own, in a fresh session: import what they use,
   read their data, define every name. A later block in the same docstring may continue an

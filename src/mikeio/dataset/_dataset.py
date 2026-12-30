@@ -906,11 +906,11 @@ class Dataset:
         ds.isel(x=slice(10, 20), y=slice(0, 10))
         ```
 
-        A scalar `x` drops the dimension, so `y` cannot follow it in the same call:
+        A scalar `x` drops the dimension, so `y` cannot follow it in the same call; select
+        `y` first in a call of its own:
 
         ```{python}
-        ds.isel(x=slice(10, 20), y=0)
-        ds.isel(y=0)
+        ds.isel(y=slice(0, 10)).isel(x=0)
         ```
 
         """

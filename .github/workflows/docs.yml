@@ -10,6 +10,8 @@ on:
     paths:
       - 'docs/**'
       - 'src/mikeio/**'
+      # The examples read ../data, a symlink to tests/testdata.
+      - 'tests/testdata/**'
 
 permissions:
   contents: read

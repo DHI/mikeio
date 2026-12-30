@@ -54,13 +54,13 @@ are challenged as hard as removals.
   the build step and the README pointer.
 - **Two checks in `tests/test_docstrings.py`**: each docstring's examples run on their own in
   a fresh namespace (21 of 55 fail today, recorded), and every documented parameter exists in
-  the signature (15 problems in 5 objects, recorded). Both assert equality with the recorded
+  the signature (13 problems in 4 objects, recorded). Both assert equality with the recorded
   lists, so fixing one forces the entry out.
 - **`pydocstyle.convention = "numpy"`**, naming the section styles the style guide describes.
 - **`Dataset.isel` corrected**: `x` and `y` can be selected together only when `x` keeps its
   dimension, because they are applied in sequence.
 - **`DerivedItem`'s example repaired**: its code fence was never closed, so Quarto never ran
-  it, and it called a constructor that does not exist.
+  it, and it called a constructor that does not exist. Its parameter list now matches `__init__`.
 
 ## Starting point (measured 2026-12-30)
 
@@ -87,10 +87,10 @@ Five, each one pull request or less. Work on a branch; never commit to `main`.
 
 ### 1. Finish the docstrings we already have
 
-The 21 docstrings in `DO_NOT_RUN_ALONE` and the 15 entries in `KNOWN_PARAMETER_PROBLEMS`.
+The 21 docstrings in `DO_NOT_RUN_ALONE` and the 13 entries in `KNOWN_PARAMETER_PROBLEMS`.
 Fifteen need `import mikeio`, five need the line that defines their geometry, one names
 `DateTimeSelector` without importing it. The parameters that arrive through `**kwargs` move
-into the `**kwargs` entry — `mikeio.read`'s `x`, `y`, `z`, `area` and `layers` are 8 of the 15.
+into the `**kwargs` entry — `mikeio.read`'s `x`, `y`, `z`, `area` and `layers` are 8 of the 13.
 `mikeio.read`'s `time` mentions a datetime the annotation does not allow, and `Dataset.sel`
 annotates `time` as `Any`; correct both.
 

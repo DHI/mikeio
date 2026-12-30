@@ -19,7 +19,9 @@ import io
 import logging
 import os
 import pkgutil
+import re
 import shutil
+import sys
 import traceback
 from pathlib import Path
 from typing import Any
@@ -36,7 +38,7 @@ matplotlib.use("Agg")
 TESTDATA = Path(__file__).parent / "testdata"
 
 # ```{python} fenced blocks, which Quarto executes when it renders the API reference.
-BLOCK = __import__("re").compile(r"```\{python\}\n(.*?)```", __import__("re").DOTALL)
+BLOCK = re.compile(r"```\{python\}\n(.*?)```", re.DOTALL)
 
 
 def public_classes() -> list[type]:
@@ -206,7 +208,7 @@ def test_docstring_examples_run_on_their_own(example_root: Path) -> None:
         except Exception:
             failures[key] = traceback.format_exc().strip().splitlines()[-1]
         finally:
-            if "matplotlib.pyplot" in __import__("sys").modules:
+            if "matplotlib.pyplot" in sys.modules:
                 matplotlib.pyplot.close("all")  # type: ignore[attr-defined]
 
     # Guards against the object walk finding nothing and the test passing vacuously.
@@ -262,7 +264,7 @@ def griffe_problems() -> dict[str, list[str]]:
     return problems
 
 
-# Parameters that arrive through **kwargs, or are not annotated. Item 4 of
+# Parameters that arrive through **kwargs, or are not annotated. Item 1 of
 # roadmap/ai-agent-documentation.md moves each into the **kwargs entry.
 KNOWN_PARAMETER_PROBLEMS = {
     "mikeio.dataset._data_plot.DataArrayPlotter.__call__": [
@@ -275,10 +277,6 @@ KNOWN_PARAMETER_PROBLEMS = {
     ],
     "mikeio.dataset._dataset.Dataset.interp": [
         "Parameter 'n_nearest' does not appear in the function signature",
-    ],
-    "mikeio.generic.DerivedItem": [
-        "No types or annotations for parameters ['item']",
-        "Parameter 'item' does not appear in the function signature",
     ],
     "mikeio.read": [
         "No types or annotations for parameters ['area']",
