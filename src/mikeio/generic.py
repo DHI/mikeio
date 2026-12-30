@@ -1079,17 +1079,20 @@ class DerivedItem:
         If None, the item data will be returned directly from the mapping using the item's name.
         Default is None.
 
-    Example
-    -------
+    Examples
+    --------
     ```{python}
     import numpy as np
     import mikeio
     from mikeio.generic import DerivedItem
 
     item = DerivedItem(
-            item=ItemInfo("Current Speed", mikeio.EUMType.Current_Speed),
-            func=lambda x: np.sqrt(x["U velocity"] ** 2 + x["V velocity"] ** 2),
-        )
+        name="Current Speed",
+        type=mikeio.EUMType.Current_Speed,
+        func=lambda x: np.sqrt(x["U velocity"] ** 2 + x["V velocity"] ** 2),
+    )
+    item.item
+    ```
 
     """
 
