@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     import polars as pl
 
 from ._dataarray import DataArray
+from .._deprecation import _warn_deprecated
 from .._track import _extract_track
 from .._options import _item_txt
 from ..eum import EUMType, EUMUnit, ItemInfo
@@ -2163,7 +2164,10 @@ def from_polars(
     items: Mapping[str, ItemInfo] | Sequence[ItemInfo] | ItemInfo | None = None,
     datetime_col: str | None = None,
 ) -> Dataset:
-    """Create a Dataset from a polars DataFrame.
+    """Create a Dataset from a polars DataFrame (deprecated).
+
+    Deprecated, and removed in MIKE IO 4.0. Use
+    `mikeio.from_pandas(df.to_pandas().set_index(datetime_col), items)`.
 
     Parameters
     ----------
@@ -2179,32 +2183,11 @@ def from_polars(
     Dataset
         time series dataset
 
-    Examples
-    --------
-    ```{python}
-    import polars as pl
-    import mikeio
-    from datetime import datetime
-
-    df = pl.DataFrame(
-        {
-            "time": [datetime(2021, 1, 1), datetime(2021, 1, 2)],
-            "A": [1.0, 2.0],
-            "B": [4.0, 5.0],
-        }
-    )
-
-    ds = mikeio.from_polars(
-        df,
-        items={
-            "A": mikeio.ItemInfo(mikeio.EUMType.Water_Level),
-            "B": mikeio.ItemInfo(mikeio.EUMType.Discharge),
-        },
-    )
-    ds
-    ```
-
     """
+    _warn_deprecated(
+        "from_polars() is deprecated and will be removed in MIKE IO 4.0. "
+        "Use mikeio.from_pandas(df.to_pandas().set_index(<datetime column>)) instead."
+    )
     import polars as pl
 
     if datetime_col is None:
