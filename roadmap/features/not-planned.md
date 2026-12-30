@@ -17,6 +17,8 @@ Creating a vertical cross-section along a polyline path through a 3D mesh requir
 
 Aggregating values over a specific depth range (e.g., averaging salinity from 0–10m) requires identifying which layers intersect the range, computing partial volumes for boundary layers, and performing volume-weighted aggregation. This is available in MIKE's proprietary tooling.
 
+Aggregation over whole layers is supported: `mean(axis="z")`, `max(axis="z")` and `min(axis="z")`, optionally after `sel(layers=...)`.
+
 ## Creation of 3D dfsu Transect from External Data
 
 Constructing a 3D transect file suitable for use as a boundary condition requires building a valid mesh section with correct layer structure and connectivity. This is specialised model setup functionality available in MIKE's proprietary tools.

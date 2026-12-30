@@ -1363,7 +1363,10 @@ class DataArray:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time" or "space", by default 0
+            axis number or "time", "space" or "z", by default 0.
+            axis="z" gives the vertical maximum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1385,7 +1388,10 @@ class DataArray:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time" or "space", by default 0
+            axis number or "time", "space" or "z", by default 0.
+            axis="z" gives the vertical minimum: over the layers of each
+            column of a 3D dfsu (2D result, layers without a value are
+            skipped) or along the z axis of a dfs3.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1402,7 +1408,10 @@ class DataArray:
         return self.aggregate(axis=axis, func=np.min, **kwargs)
 
     def mean(self, axis: int | str | None = 0, **kwargs: Any) -> DataArray:
-        """Unweighted mean value along an axis.
+        """Mean value along an axis.
+
+        The mean is unweighted, except ``mean(axis="z")`` on a 3D dfsu,
+        which weights each layer by its thickness.
 
         Note: on unstructured meshes with variable element sizes,
         ``mean(axis="space")`` treats all elements equally regardless
@@ -1412,7 +1421,11 @@ class DataArray:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time" or "space", by default 0
+            axis number or "time", "space" or "z", by default 0.
+            axis="z" gives the depth average: for a 3D dfsu the mean over
+            the layers of each column weighted by layer thickness (2D result,
+            layers without a value are skipped); for a dfs3, where all layers
+            have the same thickness, the mean along the z axis.
         **kwargs: Any
             Additional keyword arguments
 
@@ -1428,6 +1441,151 @@ class DataArray:
 
         """
         return self.aggregate(axis=axis, func=np.mean, **kwargs)
+
+    def _aggregate_layers(self, func: Callable[..., Any], **kwargs: Any) -> DataArray:
+        """Aggregate over the layers of a 3D dfsu, giving one value per column.
+
+        This is axis="z" where z is not an array axis: the layers of a dfsu
+        are folded into the element axis, so the columns are reduced one by one.
+        """
+        name = kwargs.pop("name", None)
+        if kwargs:
+            raise TypeError(
+                f"Unexpected keyword arguments for axis='z': {sorted(kwargs)}"
+            )
+        if func in (np.mean, np.nanmean):
+            da = self._mean_z()
+        elif func in (np.max, np.nanmax):
+            da = self._extremum_z(np.fmax)
+        elif func in (np.min, np.nanmin):
+            da = self._extremum_z(np.fmin)
+        else:
+            self._layered_3d_geometry()
+            raise ValueError(
+                "axis='z' on a 3D dfsu supports mean, max and min, "
+                f"not {getattr(func, '__name__', func)}"
+            )
+        if name is not None:
+            da.item.name = name
+        return da
+
+    def _layered_3d_geometry(self) -> GeometryFM3D:
+        if not isinstance(self.geometry, GeometryFM3D):
+            raise ValueError(
+                "axis='z' requires a layered 3D geometry (GeometryFM3D) or a Grid3D, "
+                f"not {type(self.geometry).__name__}"
+            )
+        return self.geometry
+
+    def _mean_z(self) -> DataArray:
+        """Thickness-weighted vertical mean, collapsing to 2D geometry."""
+        geom3d = self._layered_3d_geometry()
+        geom2d = geom3d.to_2d_geometry()
+        col_starts = geom3d.bottom_elements
+
+        data = self.to_numpy()
+
+        zn = self._zn
+        if zn is None:
+            dz = geom3d._layering.dz
+        else:
+            # zn is (n_nodes,) when a single timestep is held
+            dz = self._compute_dynamic_dz(np.atleast_2d(zn), geom3d, data.dtype)
+            if zn.ndim == 1:
+                dz = dz[0]
+
+        # elements of a column are contiguous, so reduceat sums each column;
+        # a layer without a value or without a thickness carries no weight
+        valid = ~np.isnan(data) & np.isfinite(dz)
+        weights = np.where(valid, dz, 0.0)
+        weighted_sum = np.add.reduceat(
+            np.where(valid, data, 0.0) * weights, col_starts, axis=-1
+        )
+        total_dz = np.add.reduceat(weights, col_starts, axis=-1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            result = np.where(total_dz > 0, weighted_sum / total_dz, np.nan).astype(
+                data.dtype, copy=False
+            )
+
+        item = deepcopy(self.item)
+
+        return DataArray(
+            data=result,
+            time=self.time,
+            item=item,
+            geometry=geom2d,
+            zn=None,
+            dt=self._dt,
+        )
+
+    @staticmethod
+    def _compute_dynamic_dz(zn: np.ndarray, geom3d: Any, dtype: np.dtype) -> np.ndarray:
+        """Compute time-varying layer thickness for all elements.
+
+        Processes in timestep chunks to limit memory usage.
+        """
+        element_table = geom3d.element_table
+        n_elems = geom3d.n_elements
+        n_time = zn.shape[0]
+
+        # Group elements by node count (handles mixed prisms/hexahedra)
+        elem_sizes = np.array([len(element_table[i]) for i in range(n_elems)])
+        unique_sizes = np.unique(elem_sizes)
+
+        groups = []
+        for sz in unique_sizes:
+            halfn = sz // 2
+            idxs = np.where(elem_sizes == sz)[0]
+            elem_arr = np.array([element_table[i] for i in idxs], dtype=int)
+            groups.append((halfn, idxs, elem_arr[:, :halfn], elem_arr[:, halfn:]))
+
+        dz_all = np.empty((n_time, n_elems), dtype=dtype)
+        chunk_size = min(100, n_time)
+
+        for t0 in range(0, n_time, chunk_size):
+            t1 = min(t0 + chunk_size, n_time)
+            zn_chunk = zn[t0:t1]
+            for halfn, idxs, bot_nodes, top_nodes in groups:
+                dz_chunk = zn_chunk[:, top_nodes[:, 0]] - zn_chunk[:, bot_nodes[:, 0]]
+                for k in range(1, halfn):
+                    dz_chunk += (
+                        zn_chunk[:, top_nodes[:, k]] - zn_chunk[:, bot_nodes[:, k]]
+                    )
+                dz_all[t0:t1, idxs] = dz_chunk * (1.0 / halfn)
+
+        return dz_all
+
+    def _extremum_z(self, func: np.ufunc) -> DataArray:
+        """Vertical min or max, collapsing to 2D geometry.
+
+        Parameters
+        ----------
+        func : np.ufunc
+            np.fmin (NaN-ignoring min) or np.fmax (NaN-ignoring max)
+
+        """
+        geom3d = self._layered_3d_geometry()
+        geom2d = geom3d.to_2d_geometry()
+
+        data = self.to_numpy()
+        has_time = self._has_time_axis
+        col_starts = geom3d.bottom_elements
+
+        if has_time:
+            result = func.reduceat(data, col_starts, axis=1)
+        else:
+            result = func.reduceat(data, col_starts)
+
+        item = deepcopy(self.item)
+
+        return DataArray(
+            data=result,
+            time=self.time,
+            item=item,
+            geometry=geom2d,
+            zn=None,
+            dt=self._dt,
+        )
 
     def std(self, axis: int | str = 0, **kwargs: Any) -> DataArray:
         """Standard deviation values along an axis.
@@ -1625,7 +1783,7 @@ class DataArray:
         Parameters
         ----------
         axis: (int, str, None), optional
-            axis number or "time" or "space", by default 0
+            axis number or "time", "space" or "z", by default 0
         func: function, optional
             default np.nanmean
         **kwargs: Any
@@ -1642,6 +1800,9 @@ class DataArray:
             nanmax : Max values with NaN values removed
 
         """
+        if axis == "z" and "z" not in self.dims:
+            return self._aggregate_layers(func, **kwargs)
+
         parsed_axis = self._parse_axis(axis)
         time = self._time_by_agg_axis(self.time, parsed_axis)
 
