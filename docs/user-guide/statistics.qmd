@@ -83,7 +83,7 @@ ds.mean(axis="space").plot();
 ```
 
 ```{python}
-ds.Wind_speed.quantile(q=[0.1, 0.5, 0.9], axis="space").plot();
+ds["Wind speed"].quantile(q=[0.1, 0.5, 0.9], axis="space").plot();
 ```
 
 ::: {.callout-warning}

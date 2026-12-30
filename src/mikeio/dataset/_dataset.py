@@ -88,13 +88,12 @@ class Dataset:
 
     Notes
     ---------------
-    Selecting a specific item "itemA" (at position 0) from a Dataset ds can be done with:
+    Select items by name, as in pandas and xarray:
 
-    * ds[["itemA"]] - returns a new Dataset with "itemA"
     * ds["itemA"] - returns the "itemA" DataArray
-    * ds[[0]] - returns a new Dataset with "itemA"
-    * ds[0] - returns the "itemA" DataArray
-    * ds.itemA - returns the "itemA" DataArray
+    * ds[["itemA", "itemC"]] - returns a new Dataset with "itemA" and "itemC",
+      in that order. Item order is the order items are written to a file in,
+      which MIKE model setups refer to by item number.
 
     Examples
     --------

@@ -160,8 +160,8 @@ and + and - between two DataArrays (if number of items and shapes conform):
 ## Multiply or add scalar
 
 ```{python}
-da1 = mikeio.read("../data/oresundHD_run1.dfsu", items="Surface elevation")[0]
-da2 = mikeio.read("../data/oresundHD_run2.dfsu", items="Surface elevation")[0]
+da1 = mikeio.read("../data/oresundHD_run1.dfsu", items="Surface elevation")["Surface elevation"]
+da2 = mikeio.read("../data/oresundHD_run2.dfsu", items="Surface elevation")["Surface elevation"]
 
 da1.values.mean()
 ```

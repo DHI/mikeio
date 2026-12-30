@@ -35,14 +35,14 @@ dst
 Note that the result is a two-dimensional dataset: selecting a single layer drops the z dimension and the geometry becomes a [`Grid2D`](`mikeio.Grid2D`), which can be plotted and written to a dfs2 file.
 
 ```{python}
-dst[0].plot();
+dst["Diss. oxygen (mg/l)"].plot();
 ```
 
 Reading the bottom layer instead shows a different picture, since oxygen is consumed near the bed.
 
 ```{python}
 dsb = mikeio.read("../data/dissolved_oxygen.dfs3", layers="bottom")
-dsb[0].plot();
+dsb["Diss. oxygen (mg/l)"].plot();
 ```
 
 Note that `"top"` and `"bottom"` are not fixed layer numbers. A dfs3 covering a domain with varying depth has cells that hold no data, and the two keywords select the highest and lowest cell that *does* hold data in each column. The layer they come from therefore differs from one horizontal position to the next, which is why `layers="bottom"` is not the same as `layers=[0]`:
@@ -51,10 +51,10 @@ Note that `"top"` and `"bottom"` are not fixed layer numbers. A dfs3 covering a 
 import numpy as np
 
 nz = ds.geometry.nz
-bottom = mikeio.read("../data/dissolved_oxygen.dfs3", layers="bottom")[0].to_numpy()
-layer0 = mikeio.read("../data/dissolved_oxygen.dfs3", layers=[0])[0].to_numpy()
-top = mikeio.read("../data/dissolved_oxygen.dfs3", layers="top")[0].to_numpy()
-last = mikeio.read("../data/dissolved_oxygen.dfs3", layers=[nz - 1])[0].to_numpy()
+bottom = mikeio.read("../data/dissolved_oxygen.dfs3", layers="bottom")["Diss. oxygen (mg/l)"].to_numpy()
+layer0 = mikeio.read("../data/dissolved_oxygen.dfs3", layers=[0])["Diss. oxygen (mg/l)"].to_numpy()
+top = mikeio.read("../data/dissolved_oxygen.dfs3", layers="top")["Diss. oxygen (mg/l)"].to_numpy()
+last = mikeio.read("../data/dissolved_oxygen.dfs3", layers=[nz - 1])["Diss. oxygen (mg/l)"].to_numpy()
 
 np.allclose(bottom, layer0, equal_nan=True), np.allclose(top, last, equal_nan=True)
 ```

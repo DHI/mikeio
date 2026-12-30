@@ -93,13 +93,12 @@ def read(
     Examples
     --------
     >>> ds = mikeio.read("ts.dfs0")
-    >>> ds = mikeio.read("ts.dfs0", items=0)
     >>> ds = mikeio.read("ts.dfs0", items="Temperature")
     >>> ds = mikeio.read("sw_points.dfs0, items="*Buoy 4*")
     >>> ds = mikeio.read("ts.dfs0", items=["u","v"], time="2016")
     >>> ds = mikeio.read("tide.dfs1", time="2018-5")
     >>> ds = mikeio.read("tide.dfs1", time=slice("2018-5-1","2018-6-1"))
-    >>> ds = mikeio.read("tide.dfs1", items=[0,3,6], time=-1)
+    >>> ds = mikeio.read("tide.dfs1", items=["Level"], time=-1)
     >>> ds = mikeio.read("tide.dfs1", time=-1, keepdims=True)
     >>> ds = mikeio.read("era5.dfs2", area=(10,50,16,58))
     >>> ds = mikeio.read("HD2D.dfsu")
