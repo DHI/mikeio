@@ -11,6 +11,8 @@
 
 Run `just --list` to see all available recipes.
 
+Type checking runs in CI with two checkers: mypy (`just typecheck`) and ty (`just tycheck`). ty only fails on diagnostics that are not already recorded in `ty-baseline.json`.
+
 ## Supported Python versions
 
 MIKE IO follows [SPEC 0](https://scientific-python.org/specs/spec-0000/), the Scientific

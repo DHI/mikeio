@@ -37,7 +37,7 @@ uv run pytest tests/performance/ --durations=0
 
 ### Code Quality
 ```bash
-# Run all checks (lint, layers, typecheck, test)
+# Run all checks (lint, layers, typecheck, tycheck, test)
 just check
 
 # Check the import contracts in .importlinter
@@ -51,6 +51,9 @@ uv run ruff format .
 
 # Type checking
 uv run mypy .
+
+# Type checking with ty, the second checker (new diagnostics only, see ty-baseline.json)
+just tycheck
 ```
 
 ### Building
@@ -229,7 +232,7 @@ Alternative: `ds = mikeio.read("file.dfs2")` combines open and read.
 - Uses pytest with type hints (all test functions must be typed)
 - Test files in `tests/` mirror source structure
 - Tests use fixtures from `conftest.py` and test data from `tests/testdata/`
-- Type checking is enforced with mypy (excludes some test files, see pyproject.toml)
+- Type checking is enforced with mypy and with ty (`just tycheck`; existing diagnostics are baselined in `ty-baseline.json`, so only new ones fail), both exclude some test files, see pyproject.toml
 
 ### Code Style
 - Uses ruff for linting and formatting
