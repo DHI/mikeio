@@ -10,7 +10,6 @@ from typing import Any, Protocol, Sequence, TypeVar
 import numpy as np
 from numpy.typing import NDArray
 import pandas as pd
-from tqdm import tqdm, trange
 
 from mikecore.DfsFile import (
     DfsDynamicItemInfo,
@@ -25,7 +24,7 @@ from ._custom_blocks import read_custom_blocks
 from ..eum import ItemInfo, ItemInfoList
 from ..exceptions import ItemsError
 from .._time import DateTimeSelector
-from .._options import _item_txt, _show_progress
+from .._options import _item_txt
 from .._path import normalize_path
 
 
@@ -141,31 +140,27 @@ def _read_item_time_steps(
     reads = [
         (i, item) for i in range(len(time_steps)) for item in range(len(item_numbers))
     ]
-    last_item = len(item_numbers) - 1
     next_read = 0
-    with tqdm(total=len(time_steps), disable=not _show_progress()) as progress:
-        while next_read < len(reads):
-            with _opened(open_file()) as dfs:
-                for i, item in reads[next_read:]:
-                    next_read += 1
-                    it = time_steps[i]
-                    item_number = item_numbers[item] + 1
-                    itemdata = dfs.ReadItemTimeStep(item_number, it)
-                    if itemdata is not None:
-                        d = itemdata.Data
-                        d[d == deletevalue] = np.nan
-                        t = itemdata.Time
-                    else:
-                        t = _corrupt_time(
-                            filename, item_number, it, time_axis, error_bad_data
-                        )
-                        n = dfs.ItemInfo[item_number - 1].ElementCount
-                        d = np.full(n, fill_bad_data_value)
-                    store(i, item, d, t)
-                    if item == last_item:
-                        progress.update()
-                    if itemdata is None:
-                        break  # reopen before reading on
+    while next_read < len(reads):
+        with _opened(open_file()) as dfs:
+            for i, item in reads[next_read:]:
+                next_read += 1
+                it = time_steps[i]
+                item_number = item_numbers[item] + 1
+                itemdata = dfs.ReadItemTimeStep(item_number, it)
+                if itemdata is not None:
+                    d = itemdata.Data
+                    d[d == deletevalue] = np.nan
+                    t = itemdata.Time
+                else:
+                    t = _corrupt_time(
+                        filename, item_number, it, time_axis, error_bad_data
+                    )
+                    n = dfs.ItemInfo[item_number - 1].ElementCount
+                    d = np.full(n, fill_bad_data_value)
+                store(i, item, d, t)
+                if itemdata is None:
+                    break  # reopen before reading on
 
 
 def _corrupt_time(
@@ -414,7 +409,7 @@ def write_dfs_data(*, dfs: DfsFile, ds: Dataset, n_spatial_dims: int) -> None:
     else:
         t_rel = (ds.time - ds.time[0]).total_seconds()
 
-    for i in trange(ds.n_timesteps, disable=not _show_progress()):
+    for i in range(ds.n_timesteps):
         for item in range(ds.n_items):
             if has_no_time:
                 d = ds[item].values

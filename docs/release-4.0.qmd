@@ -58,6 +58,14 @@ These warn in 3.6 and are removed in 4.0.
 | `.plot()` on layered (3D) data, which silently plots the surface | `da.sel(layers="top").plot()` |
 | `Dfsu2DV.plot_vertical_profile()` | `da.plot()` |
 
+## Deprecated in 3.7 {#deprecated-in-3-7}
+
+These warn from 3.7 and are removed in 4.0.
+
+| Deprecated | Use instead |
+|---|---|
+| `set_options(show_progress=...)` | No replacement. From 3.7 the option does nothing: MIKE IO no longer shows progress bars and no longer depends on `tqdm`. |
+
 Which other changes go into 4.0 is still being decided. Each one is added as a warning in 3.7.0, and the migration guide published with it lists them all. If a change would break your work, open an [issue](https://github.com/DHI/mikeio/issues).
 
 ## Preparing for 4.0 {#migrating}

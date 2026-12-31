@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -110,75 +111,40 @@ def test_dataset_and_file_handle_agree_at_the_limit() -> None:
         assert "more items" not in repr(ds)
 
 
-def test_default_show_progress_is_off() -> None:
-    assert mikeio.get_options()["show_progress"] is False
+def test_show_progress_warns() -> None:
+    with pytest.warns(FutureWarning, match="show_progress"):
+        mikeio.set_options(show_progress=True)
 
 
-@pytest.mark.parametrize("value", [1, "yes", None])
-def test_invalid_show_progress_raises(value: object) -> None:
-    with pytest.raises(ValueError, match="show_progress"):
-        mikeio.set_options(show_progress=value)  # type: ignore[arg-type]
+def test_show_progress_false_warns() -> None:
+    """The keyword is removed in 4.0, so passing it at all has to warn."""
+    with pytest.warns(FutureWarning, match="show_progress"):
+        mikeio.set_options(show_progress=False)
 
 
-def test_read_shows_no_progress_bar_by_default(
-    capsys: pytest.CaptureFixture[str],
+def test_show_progress_warning_points_at_the_caller() -> None:
+    with pytest.warns(FutureWarning, match="show_progress") as record:
+        mikeio.set_options(show_progress=True)
+    assert record[0].filename == __file__
+
+
+def test_show_progress_shows_no_progress_bar(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    mikeio.read("tests/testdata/oresundHD_run1.dfsu")
+    with pytest.warns(FutureWarning, match="show_progress"):
+        with mikeio.set_options(show_progress=True):
+            ds = mikeio.read("tests/testdata/oresundHD_run1.dfsu")
+            ds.to_dfs(tmp_path / "out.dfsu")
+            generic.scale(
+                "tests/testdata/oresundHD_run1.dfsu",
+                tmp_path / "scaled.dfsu",
+                factor=2.0,
+            )
     assert capsys.readouterr().err == ""
 
 
-def test_read_shows_progress_bar_when_enabled(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with mikeio.set_options(show_progress=True):
-        mikeio.read("tests/testdata/oresundHD_run1.dfsu")
-    assert "it/s" in capsys.readouterr().err
-
-
-def test_dfs3_read_shows_progress_bar_when_enabled(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with mikeio.set_options(show_progress=True):
-        mikeio.read("tests/testdata/test_dfs3.dfs3")
-    assert "it/s" in capsys.readouterr().err
-
-
-def test_generic_respects_show_progress(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    outfilename = tmp_path / "scaled.dfsu"
-    generic.scale("tests/testdata/oresundHD_run1.dfsu", outfilename, factor=2.0)
-    assert capsys.readouterr().err == ""
-
-    with mikeio.set_options(show_progress=True):
-        generic.scale("tests/testdata/oresundHD_run1.dfsu", outfilename, factor=2.0)
-    assert "it/s" in capsys.readouterr().err
-
-
-def test_write_shows_no_progress_bar_by_default(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ds = mikeio.read("tests/testdata/oresundHD_run1.dfsu")
-    capsys.readouterr()
-    ds.to_dfs(tmp_path / "out.dfsu")
-    assert capsys.readouterr().err == ""
-
-
-def test_dfsu_write_shows_progress_bar_when_enabled(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ds = mikeio.read("tests/testdata/oresundHD_run1.dfsu")
-    capsys.readouterr()
-    with mikeio.set_options(show_progress=True):
-        ds.to_dfs(tmp_path / "out.dfsu")
-    assert "it/s" in capsys.readouterr().err
-
-
-def test_dfs2_write_shows_progress_bar_when_enabled(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ds = mikeio.read("tests/testdata/gebco_sound.dfs2")
-    capsys.readouterr()
-    with mikeio.set_options(show_progress=True):
-        ds.to_dfs(tmp_path / "out.dfs2")
-    assert "it/s" in capsys.readouterr().err
+def test_restoring_options_does_not_warn() -> None:
+    old = mikeio.get_options()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mikeio.set_options(**old)

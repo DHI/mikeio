@@ -6,14 +6,13 @@ from collections.abc import Callable, Sequence
 from types import TracebackType
 from typing import Any
 
+from ._deprecation import _warn_deprecated
 from .eum import ItemInfo
 
 DISPLAY_MAX_ITEMS = "display_max_items"
-SHOW_PROGRESS = "show_progress"
 
 OPTIONS: dict[str, Any] = {
     DISPLAY_MAX_ITEMS: 10,
-    SHOW_PROGRESS: False,
 }
 
 
@@ -24,11 +23,6 @@ def _validate_display_max_items(value: int | None) -> None:
         raise ValueError(
             f"{DISPLAY_MAX_ITEMS} must be a non-negative int or None, got {value!r}"
         )
-
-
-def _validate_show_progress(value: bool) -> None:
-    if not isinstance(value, bool):
-        raise ValueError(f"{SHOW_PROGRESS} must be a bool, got {value!r}")
 
 
 class _Unchanged:
@@ -72,8 +66,8 @@ class set_options:
         by default 10. Remaining items are summarized on a single line.
         Use None to list all items, or 0 to print only the number of items.
     show_progress: bool, optional
-        Show a progress bar while reading or writing many timesteps,
-        by default False.
+        Deprecated, and removed in v4.0. Has no effect; MIKE IO no longer
+        shows progress bars.
 
     Examples
     --------
@@ -82,8 +76,6 @@ class set_options:
     >>> ds = mikeio.read("sw_points.dfs0")
     >>> with mikeio.set_options(display_max_items=None):
     ...     print(ds)
-    >>> with mikeio.set_options(show_progress=True):
-    ...     ds = mikeio.read("big.dfsu")
 
     See Also
     --------
@@ -99,7 +91,11 @@ class set_options:
     ) -> None:
         self._old: dict[str, Any] = {}
         self._set(DISPLAY_MAX_ITEMS, display_max_items, _validate_display_max_items)
-        self._set(SHOW_PROGRESS, show_progress, _validate_show_progress)
+        if show_progress is not _unchanged:
+            _warn_deprecated(
+                "show_progress is deprecated and will be removed in MIKE IO 4.0. "
+                "It has no effect; MIKE IO no longer shows progress bars."
+            )
 
     def _set(self, key: str, value: Any, validate: Callable[[Any], None]) -> None:
         if value is _unchanged:
@@ -134,8 +130,3 @@ def _item_txt(items: Sequence[ItemInfo]) -> list[str]:
     if n_shown < n_items:
         out.append(f"  ... and {n_items - n_shown} more items ({n_items} total)")
     return out
-
-
-def _show_progress() -> bool:
-    """Whether to show a progress bar for long-running operations."""
-    return bool(OPTIONS[SHOW_PROGRESS])
