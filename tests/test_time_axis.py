@@ -144,6 +144,33 @@ def test_index_keeps_fractional_steps_and_offset() -> None:
     assert axis.start_time == expected[0]
 
 
+@pytest.mark.parametrize("unit,seconds", [(eumUnit.eumUsec, 1.0), *UNITS.items()])
+@pytest.mark.parametrize("n_timesteps", [1, 2, 4])
+def test_index_has_freq(unit: eumUnit, seconds: float, n_timesteps: int) -> None:
+    header = DfsEqCalendarAxis(unit, datetime(2000, 1, 1), 0.0, 2.0, n_timesteps, 0)
+    index = _TimeAxis.from_mikecore(header).index()
+    assert index.freq == pd.Timedelta(seconds=2 * seconds)
+
+
+def test_index_has_freq_when_the_step_is_inexact_in_the_unit_of_the_file() -> None:
+    header = DfsEqCalendarAxis(
+        eumUnit.eumUday, datetime(2000, 1, 1), 0.0, 1 / 144, 1000, 0
+    )
+    assert _TimeAxis.from_mikecore(header).index().freq == pd.Timedelta("10min")
+
+
+def test_index_has_no_freq_when_the_step_is_not_whole_nanoseconds() -> None:
+    assert replace(EQUIDISTANT, n_timesteps=50, header_step=1 / 3).index().freq is None
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_time_of_open_file_has_freq(tmp_path: Path, fmt: str) -> None:
+    time = pd.date_range("2000-01-01", periods=4, freq="1500ms")
+    dfs = open_file(write(tmp_path, fmt, time))
+    assert dfs.time.freq == time.freq
+    assert times(dfs.time.shift(1)) == times(time.shift(1))
+
+
 def test_non_equidistant_axis_has_no_index() -> None:
     with pytest.raises(NotImplementedError, match="Read the data"):
         NON_EQUIDISTANT.index()

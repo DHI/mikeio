@@ -124,7 +124,13 @@ class _TimeAxis:
         # not date_range: it cuts the step to whole nanoseconds, and a step of
         # 1/3 s would drift away from the times stored with the data
         seconds = self.offset + np.arange(self.n_timesteps) * self.step
-        return self.to_datetime(seconds / self.seconds_per_unit)
+        index = self.to_datetime(seconds / self.seconds_per_unit)
+        step = self.to_seconds(self.step / self.seconds_per_unit)
+        try:
+            index.freq = pd.Timedelta(seconds=step)
+        except ValueError:
+            pass  # a step such as 1/3 s has no exact freq
+        return index
 
     def stored_time(self, step: int) -> float:
         """Time of a timestep as it is stored with the data, equidistant axes only."""
