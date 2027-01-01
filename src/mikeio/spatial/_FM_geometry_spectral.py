@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Any, Sequence
+from copy import copy
+from typing import Any, Self, Sequence
 
 
 import numpy as np
@@ -178,6 +179,19 @@ class _GeometryFMSpectrum(_GeometryFM):
             dims.append("frequency")
         return tuple(dims)
 
+    def _isel_spectral(self, idx: Sequence[int], axis: str) -> Self:
+        """Select along "frequency" or "direction"; a single index removes that axis."""
+        idx = np.atleast_1d(idx)
+        single = len(idx) == 1
+        geom = copy(self)
+        if axis == "frequency":
+            assert self._frequencies is not None
+            geom._frequencies = None if single else self._frequencies[idx]
+        else:
+            assert self._directions is not None
+            geom._directions = None if single else self._directions[idx]
+        return geom
+
 
 class GeometryFMAreaSpectrum(_GeometryFMSpectrum, GeometryFM2D):
     """Flexible mesh area spectrum geometry."""
@@ -194,10 +208,29 @@ class GeometryFMAreaSpectrum(_GeometryFMSpectrum, GeometryFM2D):
         return (0,)  # "element" is always first in dims
 
     def isel(  # type: ignore
-        self, idx: Sequence[int], **kwargs: Any
+        self, idx: Sequence[int], axis: int = 0, **kwargs: Any
     ) -> GeometryFMPointSpectrum | GeometryFMAreaSpectrum:
-        """Select a subset of elements, see elements_to_geometry."""
-        return self.elements_to_geometry(elements=idx)
+        """Select along one dimension.
+
+        Parameters
+        ----------
+        idx : Sequence[int]
+            Indices along the axis
+        axis : int
+            Position in dims, by default 0 (element)
+        **kwargs : Any
+            Not used
+
+        Returns
+        -------
+        GeometryFMPointSpectrum or GeometryFMAreaSpectrum
+            A single element gives a point spectrum; a single frequency or
+            direction removes that axis
+
+        """
+        if self.dims[axis] == "element":
+            return self.elements_to_geometry(elements=idx)
+        return self._isel_spectral(idx, self.dims[axis])
 
     def elements_to_geometry(  # type: ignore
         self, elements: Sequence[int], keepdims: bool = False
@@ -300,24 +333,28 @@ class GeometryFMLineSpectrum(_GeometryFMSpectrum):
         )
 
     def isel(  # type: ignore
-        self, idx: Sequence[int], axis: str = "node"
+        self, idx: Sequence[int], axis: int | str = "node"
     ) -> GeometryFMPointSpectrum | GeometryFMLineSpectrum:
-        """Select a subset of nodes.
+        """Select along one dimension.
 
         Parameters
         ----------
         idx : list[int]
-            Node indices to select
-        axis : str
-            Not used, nodes is the only spatial axis
+            Indices along the axis
+        axis : int or str
+            Position in dims, or its name, by default "node"
 
         Returns
         -------
         GeometryFMPointSpectrum or GeometryFMLineSpectrum
-            Geometry for the selected nodes
+            A single node gives a point spectrum; a single frequency or
+            direction removes that axis
 
         """
-        return self._nodes_to_geometry(nodes=idx)
+        name = self.dims[axis] if isinstance(axis, int) else axis
+        if name == "node":
+            return self._nodes_to_geometry(nodes=idx)
+        return self._isel_spectral(idx, name)
 
     def _get_nodes_and_table_for_elements(
         self, elements: np.ndarray | list[int]
