@@ -344,6 +344,23 @@ def test_append_to_non_equidistant_file_keeps_times(tmp_path: Path, fmt: str) ->
     assert times(dfs.read().time) == times(UNEVEN) + times(more)
 
 
+@pytest.mark.parametrize("unit", [eumUnit.eumUsec, *UNITS])
+@pytest.mark.parametrize("fmt", HEADER_TIME_ONLY)
+def test_open_and_read_agree_on_steps_with_a_repeating_decimal(
+    tmp_path: Path, fmt: str, unit: eumUnit
+) -> None:
+    fp = write(tmp_path, fmt, pd.date_range("2000-01-01", periods=50, freq="s"))
+    dfs = DfsFileFactory.DfsGenericOpenEdit(str(fp))
+    dfs.FileInfo.TimeAxis.TimeUnit = unit
+    dfs.FileInfo.TimeAxis.TimeStep = 1 / 3
+    dfs.Close()
+
+    opened = open_file(fp)
+    time = opened.read().time
+    assert times(opened.time) == times(time)
+    assert times(opened.read(time=time[-1]).time) == [time[-1]]
+
+
 def test_start_offset_shifts_file_time(tmp_path: Path) -> None:
     time = pd.date_range("2000-01-01", periods=3, freq="h")
     fp = write(tmp_path, "dfs2", time)

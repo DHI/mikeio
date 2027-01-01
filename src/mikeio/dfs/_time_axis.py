@@ -121,13 +121,10 @@ class _TimeAxis:
                 "The timestamps of a non-equidistant file are stored with the data. "
                 "Read the data to get them: read().time"
             )
-        index = pd.date_range(
-            start=self.start_time,
-            periods=self.n_timesteps,
-            freq=pd.Timedelta(seconds=self.step),
-        )
-        # the same rounding as in to_seconds
-        return index.round("ms") if self.seconds_per_unit > 1 else index
+        # not date_range: it cuts the step to whole nanoseconds, and a step of
+        # 1/3 s would drift away from the times stored with the data
+        seconds = self.offset + np.arange(self.n_timesteps) * self.step
+        return self.to_datetime(seconds / self.seconds_per_unit)
 
     def stored_time(self, step: int) -> float:
         """Time of a timestep as it is stored with the data, equidistant axes only."""
