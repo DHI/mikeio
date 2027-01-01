@@ -78,7 +78,7 @@ type = protected
 protected_modules = mikeio.dfs.*
 allowed_importers = mikeio.dfs
 ignore_imports =
-    # Item selection, time step validation and file opening are shared by
+    # Item selection, the read loop and file opening are shared by
     # every dfs format but live in the dfs0-3 base module.
     mikeio.dfsu._dfsu -> mikeio.dfs._dfs
     mikeio.dfsu._factory -> mikeio.dfs._dfs

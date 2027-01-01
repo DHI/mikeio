@@ -70,6 +70,10 @@ t0 = pd.Timestamp("2017-10-27 00:00:00")
 t0 + ds_rel.time[:3]
 ```
 
+### Time units
+
+A dfs file can store its times in milliseconds, seconds, minutes, hours or days. MIKE IO converts them on reading, and `timestep` is always in seconds. Files with times in months or years cannot be opened, because these have no fixed length; use [mikecore](https://github.com/DHI/mikecore-python) for those.
+
 ### Plotting
 
 ```{python}

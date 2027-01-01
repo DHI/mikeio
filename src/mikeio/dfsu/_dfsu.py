@@ -9,7 +9,6 @@ from typing import Any, Literal, Sequence, overload
 
 import numpy as np
 import pandas as pd
-from mikecore.DfsFile import TimeAxisType
 from mikecore.DfsFactory import DfsFactory
 from mikecore.DfsuBuilder import DfsuBuilder
 from mikecore.DfsuFile import DfsuFile, DfsuFileType
@@ -21,14 +20,13 @@ from mikeio.spatial._distance import xy_to_bbox
 
 from .._version import __dfs_version__
 from ..dataset import Dataset
+from ..dfs import _create_calendar_axis, _TimeAxis
 from ..dfs._dfs import (
-    _TimeAxisInfo,
     _get_item_info,
     _opened,
     _read_item_time_steps,
     _select_items,
     _valid_item_numbers,
-    _valid_timesteps,
 )
 from ..spatial import (
     GeometryFM2D,
@@ -36,7 +34,7 @@ from ..spatial import (
 from ..spatial import Grid2D
 from .._track import _extract_track
 from ._topology import get_elements_from_source, get_nodes_from_source
-from ..eum import ItemInfo, TimeStepUnit
+from ..eum import ItemInfo
 from .._options import _item_txt, _show_progress
 from .._path import normalize_output_path, normalize_path
 
@@ -96,14 +94,9 @@ def write_dfsu(filename: str | Path, data: Dataset, title: str = "") -> None:
     proj = factory.CreateProjection(geometry.projection_string)
     builder.SetProjection(proj)
 
-    if data.is_equidistant:
-        temporal_axis = factory.CreateTemporalEqCalendarAxis(
-            TimeStepUnit.SECOND, data.time[0], 0, data.timestep
-        )
-    else:
-        temporal_axis = factory.CreateTemporalNonEqCalendarAxis(
-            TimeStepUnit.SECOND, data.time[0]
-        )
+    temporal_axis = _create_calendar_axis(
+        data.time, equidistant=data.is_equidistant, step=data.timestep
+    )
     builder.SetTemporalAxis(temporal_axis)
     builder.SetZUnit(eumUnit.eumUmeter)
 
@@ -121,10 +114,7 @@ def write_dfsu_data(dfs: DfsuFile, ds: Dataset, is_layered: bool) -> None:
     n_time_steps = len(ds.time)
     data = ds
 
-    if data.is_equidistant:
-        t_rel = np.zeros(data.n_timesteps)
-    else:
-        t_rel = (data.time - data.time[0]).total_seconds()
+    t_rel = _TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis).to_relative(data.time)
 
     for i in trange(n_time_steps, disable=not _show_progress()):
         if is_layered:
@@ -164,14 +154,11 @@ def _validate_elements_and_geometry_sel(elements: Any, **kwargs: Any) -> None:
 class _DfsuInfo:
     filename: str
     type: DfsuFileType
-    start_time: datetime
-    equidistant: bool
     timestep: float
-    n_timesteps: int
     items: list[ItemInfo]
     deletevalue: float
     title: str
-    time_axis: _TimeAxisInfo
+    time_axis: _TimeAxis
 
 
 def _get_dfsu_info(filename: str | Path) -> _DfsuInfo:
@@ -180,18 +167,14 @@ def _get_dfsu_info(filename: str | Path) -> _DfsuInfo:
     if not path.exists():
         raise FileNotFoundError(f"file {path} does not exist!")
     with _opened(DfsuFile.Open(filename)) as dfs:
-        time_axis = dfs.FileInfo.TimeAxis
         return _DfsuInfo(
             filename=filename,
             type=DfsuFileType(dfs.DfsuFileType),
             timestep=dfs.TimeStepInSeconds,
-            equidistant=time_axis.TimeAxisType == TimeAxisType.CalendarEquidistant,
-            n_timesteps=dfs.NumberOfTimeSteps,
             items=_get_item_info(dfs.ItemInfo),
-            start_time=time_axis.StartDateTime,
             deletevalue=dfs.DeleteValueFloat,
             title=dfs.FileInfo.FileTitle,
-            time_axis=_TimeAxisInfo.from_mikecore(time_axis),
+            time_axis=_TimeAxis.from_mikecore(dfs.FileInfo.TimeAxis),
         )
 
 
@@ -210,10 +193,7 @@ class Dfsu2DH:
         self._filename = info.filename
         self._type = info.type
         self._deletevalue = info.deletevalue
-        self._equidistant = info.equidistant
-        self._start_time = info.start_time
         self._timestep = info.timestep
-        self._n_timesteps = info.n_timesteps
         self._items = info.items
         self._title = info.title
         self._time_axis = info.time_axis
@@ -227,10 +207,10 @@ class Dfsu2DH:
         out.append(f"projection: {self.geometry.projection_string}")
         out.extend(_item_txt(self.items))
         if self.n_timesteps == 1:
-            out.append(f"time: time-invariant file (1 step) at {self.time[0]}")
+            out.append(f"time: time-invariant file (1 step) at {self.start_time}")
         else:
             out.append(
-                f"time: {str(self.time[0])} - {str(self.time[-1])} ({self.n_timesteps} records)"
+                f"time: {self.start_time} - {self.end_time} ({self.n_timesteps} records)"
             )
         return str.join("\n", out)
 
@@ -258,12 +238,12 @@ class Dfsu2DH:
     @property
     def start_time(self) -> datetime:
         """File start time."""
-        return self._start_time
+        return self._time_axis.start_time
 
     @property
     def n_timesteps(self) -> int:
         """Number of time steps."""
-        return self._n_timesteps
+        return self._time_axis.n_timesteps
 
     @property
     def timestep(self) -> float:
@@ -273,7 +253,7 @@ class Dfsu2DH:
     @property
     def end_time(self) -> pd.Timestamp:
         """File end time."""
-        if self._equidistant:
+        if self._time_axis.is_equidistant:
             return self.time[-1]
         else:
             # read the last timestep
@@ -283,16 +263,7 @@ class Dfsu2DH:
     @property
     def time(self) -> pd.DatetimeIndex:
         """File time axis (only available for equidistant files; otherwise read the data)."""
-        if self._equidistant:
-            return pd.date_range(
-                start=self.start_time,
-                periods=self.n_timesteps,
-                freq=f"{int(self.timestep)}s",
-            )
-        else:
-            raise NotImplementedError(
-                "Non-equidistant time axis. Read the data to get time."
-            )
+        return self._time_axis.index()
 
     @property
     def title(self) -> str:
@@ -434,7 +405,7 @@ class Dfsu2DH:
                 FutureWarning,
                 stacklevel=2,
             )
-        single_time_selected, time_steps = _valid_timesteps(self._time_axis, time)
+        single_time_selected, time_steps = self._time_axis.select(time)
 
         _validate_elements_and_geometry_sel(elements, area=area, x=x, y=y)
         if area is not None:
@@ -454,7 +425,7 @@ class Dfsu2DH:
         item_numbers = _valid_item_numbers([item.name for item in self.items], items)
         n_items = len(item_numbers)
 
-        t_rel = np.zeros(len(time_steps))
+        stored_times = np.zeros(len(time_steps))
 
         n_steps = len(time_steps)
         shape: tuple[int, ...] = (
@@ -467,7 +438,7 @@ class Dfsu2DH:
         ]
 
         def store(i: int, item: int, d: np.ndarray, t: float) -> None:
-            t_rel[i] = t
+            stored_times[i] = t
 
             if elements is not None:
                 d = d[elements]
@@ -493,7 +464,7 @@ class Dfsu2DH:
             # squeeze point data
             data_list = [np.squeeze(d, axis=-1) for d in data_list]
 
-        time = pd.to_datetime(t_rel, unit="s", origin=self.start_time)
+        time = self._time_axis.to_datetime(stored_times)
         item_infos = _select_items(self.items, item_numbers)
 
         return Dataset.from_numpy(
@@ -531,7 +502,6 @@ class Dfsu2DH:
         ) as dfs:
             write_dfsu_data(dfs=dfs, ds=ds, is_layered=False)
         info = _get_dfsu_info(self._filename)
-        self._n_timesteps = info.n_timesteps
         self._time_axis = info.time_axis
 
     def get_overset_grid(
@@ -621,7 +591,7 @@ class Dfsu2DH:
         """
         item_numbers = _valid_item_numbers([item.name for item in self.items], items)
         items = _select_items(self.items, item_numbers)
-        _, time_steps = _valid_timesteps(self._time_axis, time_steps=None)
+        _, time_steps = self._time_axis.select(None)
 
         with _opened(DfsuFile.Open(self._filename)) as dfs:
             # One handle for the whole extraction; opening per read dominates
@@ -629,7 +599,9 @@ class Dfsu2DH:
 
             def read_item_time_step(item: int, step: int) -> tuple[np.ndarray, float]:
                 itemdata = dfs.ReadItemTimeStep(item + 1, step)
-                return itemdata.Data, itemdata.Time
+                # the track is timed from the first timestep
+                seconds = self._time_axis.to_seconds(itemdata.Time)
+                return itemdata.Data, seconds - self._time_axis.offset
 
             res = _extract_track(
                 deletevalue=self.deletevalue,

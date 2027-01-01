@@ -545,6 +545,53 @@ def test_extract_equidistant(tmp_path: Path) -> None:
         extract(infile, fp, end=1000)
 
 
+@pytest.mark.parametrize(
+    "first,step",
+    [
+        ("2000-01-01", "1s"),
+        ("2000-01-01T00:00:00.500", "1s"),
+        ("2000-01-01T00:00:00.750", "500ms"),
+        ("2000-01-01T00:00:00.250", "100ms"),
+    ],
+)
+@pytest.mark.parametrize("start", [3, 1.0, 1.3, "2000-01-01T00:00:01"])
+@pytest.mark.parametrize("every", [1, 2])
+def test_extract_keeps_the_time_of_each_step(
+    tmp_path: Path, first: str, step: str, start: int | float | str, every: int
+) -> None:
+    time = pd.date_range(first, periods=20, freq=step)
+    infile = tmp_path / "in.dfs0"
+    fp = tmp_path / "out.dfs0"
+    mikeio.DataArray(np.arange(20.0), time=time).to_dfs(infile)
+
+    extract(infile, fp, start=start, step=every)
+
+    if isinstance(start, int):
+        first_step = start
+    else:
+        seconds = 1.0 if isinstance(start, str) else start
+        earliest = pd.Timestamp("2000-01-01") + pd.Timedelta(seconds=seconds)
+        first_step = int(np.argmax(time >= earliest))
+    extracted = mikeio.read(fp)[0]
+    assert extracted.to_numpy().tolist() == list(range(first_step, 20, every))
+    assert list(extracted.time) == list(time[first_step::every])
+
+
+def test_extract_non_equidistant_from_a_fraction_of_a_second(tmp_path: Path) -> None:
+    time = pd.DatetimeIndex(
+        ["2000-01-01T00:00:00.5", "2000-01-01T00:00:03", "2000-01-01T00:00:04.25"]
+    )
+    infile = tmp_path / "in.dfs0"
+    fp = tmp_path / "out.dfs0"
+    mikeio.DataArray(np.arange(3.0), time=time).to_dfs(infile)
+
+    extract(infile, fp, start=1.5)
+
+    extracted = mikeio.read(fp)[0]
+    assert extracted.to_numpy().tolist() == [1.0, 2.0]
+    assert list(extracted.time) == list(time[1:])
+
+
 def test_extract_non_equidistant(tmp_path: Path) -> None:
     infile = "tests/testdata/da_diagnostic.dfs0"
     fp = tmp_path / "da_diagnostic_subset.dfs0"

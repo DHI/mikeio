@@ -98,6 +98,7 @@ def _clone(
     infilename: str | pathlib.Path,
     outfilename: str | pathlib.Path,
     start_time: datetime | None = None,
+    start_offset: float | None = None,
     timestep: float | None = None,
     items: Sequence[int | DfsDynamicItemInfo | ItemInfo] | None = None,
     datatype: int | None = None,
@@ -122,6 +123,8 @@ def _clone(
             time_axis = fi.TimeAxis
             if start_time is not None:
                 time_axis.StartDateTime = start_time
+            if start_offset is not None:
+                time_axis.StartTimeOffset = start_offset
             if timestep is not None:
                 time_axis.TimeStep = timestep
             builder.SetTemporalAxis(time_axis)
@@ -633,6 +636,7 @@ def extract(
             infilename,
             outfilename,
             start_time=time.file_start_new,
+            start_offset=time.start_offset_new,
             timestep=time.timestep,
             items=item_numbers,
         ) as dfs_o:
@@ -670,7 +674,9 @@ class _TimeInfo:
     Attributes
     ----------
     file_start_new : datetime | None
-        new start time for the new file
+        new start time for the new file, in whole seconds
+    start_offset_new : float | None
+        new start offset for the new file
     start_step : int
         start step
     start_sec : float
@@ -685,6 +691,7 @@ class _TimeInfo:
     """
 
     file_start_new: datetime | None
+    start_offset_new: float | None
     start_step: int
     start_sec: float
     end_step: int
@@ -766,21 +773,35 @@ class _TimeInfo:
                 f"end cannot be after end of file. end={end_sec} is invalid."
             )
 
+        # The header stores the start in whole seconds, a fraction goes in the
+        # offset (equidistant) or stays in the times stored with the data.
         file_start_new = None
+        start_offset_new = None
         if time_axis.TimeAxisType == TimeAxisType.CalendarEquidistant:
             dt = time_axis.TimeStep
             if (start_sec > file_start_sec) and (start_step == 0):
-                # we can find the coresponding step
-                start_step = int((start_sec - file_start_sec) / dt)
-            file_start_new = file_start_datetime + timedelta(seconds=start_step * dt)
+                # first step at or after start; round, or 3 * 0.1 / 0.1 would give step 4
+                start_step = math.ceil(round((start_sec - file_start_sec) / dt, 6))
+                start_sec = file_start_sec
+            fraction, whole = math.modf(start_step * dt)
+            file_start_new = file_start_datetime + timedelta(seconds=whole)
+            start_offset_new = file_start_sec + fraction
         elif time_axis.TimeAxisType == TimeAxisType.CalendarNonEquidistant:
             if start_sec > file_start_sec:
-                file_start_new = file_start_datetime + timedelta(seconds=start_sec)
+                file_start_new = file_start_datetime + timedelta(
+                    seconds=math.floor(start_sec)
+                )
 
         timestep = _TimeInfo._parse_step(time_axis, step)
 
         return _TimeInfo(
-            file_start_new, start_step, start_sec, end_step, end_sec, timestep
+            file_start_new,
+            start_offset_new,
+            start_step,
+            start_sec,
+            end_step,
+            end_sec,
+            timestep,
         )
 
     @staticmethod

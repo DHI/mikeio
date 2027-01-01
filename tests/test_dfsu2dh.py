@@ -1123,7 +1123,7 @@ def test_read_corrupt_timestep_non_equidistant_raises(tmp_path: Path) -> None:
     ds = ds.isel(time=[0, 1, 3, 8])
     src = tmp_path / "non_equidistant.dfsu"
     ds.to_dfs(src)
-    assert not mikeio.Dfsu2DH(src)._equidistant
+    assert not mikeio.Dfsu2DH(src)._time_axis.is_equidistant
     fp = _truncated_copy(src, tmp_path)
 
     with pytest.raises(ValueError, match="non-equidistant"):

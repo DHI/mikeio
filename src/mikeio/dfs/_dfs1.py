@@ -9,7 +9,6 @@ from mikecore.DfsFileFactory import DfsFileFactory
 from mikecore.eum import eumQuantity, eumUnit
 import numpy as np
 from numpy.typing import NDArray
-import pandas as pd
 from tqdm import tqdm
 
 from .._version import __dfs_version__
@@ -19,11 +18,10 @@ from ._dfs import (
     _opened,
     _select_items,
     _valid_item_numbers,
-    _valid_timesteps,
     write_dfs_data,
 )
 from ._custom_blocks import readonly_custom_blocks, write_custom_blocks
-from ..eum import TimeStepUnit
+from ._time_axis import _create_calendar_axis
 from ..spatial import Grid1D
 from .._options import _show_progress
 from .._path import normalize_output_path
@@ -57,9 +55,11 @@ def _write_dfs1_header(filename: str | Path, ds: Dataset, title: str) -> DfsFile
         )
     )
 
-    timestep_unit = TimeStepUnit.SECOND
-    dt = ds.timestep or 1.0  # It can not be None
-    time_axis = factory.CreateTemporalEqCalendarAxis(timestep_unit, ds.time[0], 0, dt)
+    time_axis = _create_calendar_axis(
+        ds.time,
+        equidistant=ds.is_equidistant,
+        step=ds.timestep or 1.0,  # It can not be None
+    )
     builder.SetTemporalAxis(time_axis)
 
     for item in ds.items:
@@ -146,7 +146,7 @@ class Dfs1(_Dfs123):
         item_numbers = _valid_item_numbers([item.name for item in self.items], items)
         n_items = len(item_numbers)
 
-        single_time_selected, time_steps = _valid_timesteps(self._time_axis, time)
+        single_time_selected, time_steps = self._time_axis.select(time)
         nt = len(time_steps) if not single_time_selected else 1
         shape: tuple[int, ...] = (nt, self.nx)
 
@@ -157,7 +157,7 @@ class Dfs1(_Dfs123):
             np.ndarray(shape=shape, dtype=dtype) for _ in range(n_items)
         ]
 
-        t_seconds = np.zeros(len(time_steps))
+        stored_times = np.zeros(len(time_steps))
 
         with _opened(DfsFileFactory.Dfs1FileOpen(self._filename)) as dfs:
             for i, it in enumerate(tqdm(time_steps, disable=not _show_progress())):
@@ -174,9 +174,9 @@ class Dfs1(_Dfs123):
                     else:
                         data_list[item][i] = d
 
-                t_seconds[i] = itemdata.Time
+                stored_times[i] = itemdata.Time
 
-        time = pd.to_datetime(t_seconds, unit="s", origin=self.start_time)
+        time = self._time_axis.to_datetime(stored_times)
 
         items = _select_items(self.items, item_numbers)
 
@@ -187,7 +187,7 @@ class Dfs1(_Dfs123):
             geometry=self.geometry,
             title=self.title,
             custom_blocks=self.custom_blocks,
-            dt=self._timestep,
+            dt=self._time_axis.step or 1.0,
         )
 
     @property

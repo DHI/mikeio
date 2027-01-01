@@ -77,6 +77,7 @@ just docs
 
 **`dfs/`** - DFS file format implementations
 - `_dfs.py`: Base DFS functionality and common utilities
+- `_time_axis.py`: The time axis of a file (reading, selecting, writing), used by dfs and dfsu
 - `_dfs0.py`: Time series data (0D)
 - `_dfs1.py`: 1D grid data
 - `_dfs2.py`: 2D grid data
