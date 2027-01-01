@@ -128,7 +128,7 @@ def _corrupt_time(
             f"{message}; a corrupt timestep has no known time on a non-equidistant axis"
         )
     warnings.warn(message)
-    return time_axis.relative_time(it)
+    return time_axis.stored_time(it)
 
 
 def _fuzzy_item_search(

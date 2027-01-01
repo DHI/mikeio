@@ -235,7 +235,7 @@ class Dfs3(_Dfs123):
         if single_time_selected and not keepdims:
             shape = shape[1:]
 
-        t_seconds = np.zeros(nt, dtype=float)
+        stored_times = np.zeros(nt, dtype=float)
 
         with _opened(DfsFileFactory.DfsGenericOpen(self._filename)) as dfs:
             for i, it in enumerate(tqdm(time_steps, disable=not _show_progress())):
@@ -261,9 +261,9 @@ class Dfs3(_Dfs123):
                     else:
                         data_list[item][i, ...] = dd
 
-                t_seconds[i] = itemdata.Time
+                stored_times[i] = itemdata.Time
 
-        time = self._time_axis.to_datetime(t_seconds)
+        time = self._time_axis.to_datetime(stored_times)
         items = _select_items(self.items, item_numbers)
         return Dataset.from_numpy(
             data_list,

@@ -338,7 +338,7 @@ class DfsuSpectral:
             np.ndarray(shape=read_shape, dtype=dtype) for _ in range(n_items)
         ]
 
-        t_seconds = np.zeros(n_steps, dtype=float)
+        stored_times = np.zeros(n_steps, dtype=float)
 
         with _opened(DfsuFile.Open(self._filename)) as dfs:
             for i in trange(n_steps, disable=not _show_progress()):
@@ -360,9 +360,9 @@ class DfsuSpectral:
                     else:
                         data_list[item][i] = d
 
-                t_seconds[i] = itemdata.Time
+                stored_times[i] = itemdata.Time
 
-        time = self._time_axis.to_datetime(t_seconds)
+        time = self._time_axis.to_datetime(stored_times)
         return Dataset.from_numpy(
             data_list,
             time=time,

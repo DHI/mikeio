@@ -425,7 +425,7 @@ class Dfsu2DH:
         item_numbers = _valid_item_numbers([item.name for item in self.items], items)
         n_items = len(item_numbers)
 
-        t_rel = np.zeros(len(time_steps))
+        stored_times = np.zeros(len(time_steps))
 
         n_steps = len(time_steps)
         shape: tuple[int, ...] = (
@@ -438,7 +438,7 @@ class Dfsu2DH:
         ]
 
         def store(i: int, item: int, d: np.ndarray, t: float) -> None:
-            t_rel[i] = t
+            stored_times[i] = t
 
             if elements is not None:
                 d = d[elements]
@@ -464,7 +464,7 @@ class Dfsu2DH:
             # squeeze point data
             data_list = [np.squeeze(d, axis=-1) for d in data_list]
 
-        time = self._time_axis.to_datetime(t_rel)
+        time = self._time_axis.to_datetime(stored_times)
         item_infos = _select_items(self.items, item_numbers)
 
         return Dataset.from_numpy(
@@ -600,7 +600,8 @@ class Dfsu2DH:
             def read_item_time_step(item: int, step: int) -> tuple[np.ndarray, float]:
                 itemdata = dfs.ReadItemTimeStep(item + 1, step)
                 # the track is timed from the first timestep
-                return itemdata.Data, itemdata.Time - self._time_axis.offset
+                seconds = self._time_axis.to_seconds(itemdata.Time)
+                return itemdata.Data, seconds - self._time_axis.offset
 
             res = _extract_track(
                 deletevalue=self.deletevalue,

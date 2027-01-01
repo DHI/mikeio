@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 import pandas as pd
 from mikecore.DfsFactory import DfsFactory
 from mikecore.DfsFile import TimeAxisType
+from mikecore.eum import eumUnit
 
 from .._time import DateTimeSelector, _is_time_label
 from ..eum import TimeStepUnit
@@ -21,14 +22,24 @@ from ..eum import TimeStepUnit
 # Dfs0 returns a TimedeltaIndex instead.
 _RELATIVE_ORIGIN = datetime(1970, 1, 1)
 
+# Months and years are left out, they have no fixed length in seconds.
+_SUPPORTED_UNITS = (
+    eumUnit.eumUmillisec,
+    eumUnit.eumUsec,
+    eumUnit.eumUminute,
+    eumUnit.eumUhour,
+    eumUnit.eumUday,
+)
+
 
 @dataclass(frozen=True)
 class _TimeAxis:
     """The time axis in a file header, copied out while the file is open.
 
     Every question about a file's time is answered here, so that the file
-    classes know nothing of units, offsets or axis types. Only axes in seconds
-    are supported, see adr/015-time-axes-in-seconds-only.md.
+    classes know nothing of units, offsets or axis types. Everything is in
+    seconds except the times stored with the data, which are in the unit of the
+    file, see adr/015-time-axis-units.md.
 
     A non-equidistant axis keeps its timestamps with the data, not in the
     header, so there only positions can be selected.
@@ -44,6 +55,8 @@ class _TimeAxis:
     """Seconds between timesteps as written in the file, which can be 0. Equidistant axes only."""
     span: float | None
     """Seconds spanned by the axis. Non-equidistant axes only."""
+    seconds_per_unit: float = 1.0
+    """Length of the unit of the times stored with the data."""
 
     @staticmethod
     def from_mikecore(time_axis: Any) -> _TimeAxis:
@@ -52,14 +65,14 @@ class _TimeAxis:
         Raises
         ------
         ValueError
-            If the time unit is not seconds
+            If the time unit is months or years
 
         """
         unit = time_axis.TimeUnit
-        if unit != TimeStepUnit.SECOND:
+        if unit not in _SUPPORTED_UNITS:
             name = getattr(unit, "name", str(unit)).removeprefix("eumU")
             raise ValueError(
-                f"The time axis of the file has the unit '{name}'. Only files with a time axis in seconds are supported."
+                f"The time axis of the file has the unit '{name}', which cannot be converted to seconds. Use mikecore to read the file."
             )
 
         axis_type = TimeAxisType(time_axis.TimeAxisType)
@@ -70,9 +83,12 @@ class _TimeAxis:
             origin=(
                 time_axis.StartDateTime if _is_calendar(axis_type) else _RELATIVE_ORIGIN
             ),
-            offset=time_axis.StartTimeOffset,
-            header_step=time_axis.TimeStep if is_equidistant else None,
-            span=None if is_equidistant else time_axis.TimeSpan,
+            offset=time_axis.ToSeconds(time_axis.StartTimeOffset),
+            header_step=(
+                time_axis.ToSeconds(time_axis.TimeStep) if is_equidistant else None
+            ),
+            span=(None if is_equidistant else time_axis.ToSeconds(time_axis.TimeSpan)),
+            seconds_per_unit=time_axis.ToSeconds(1.0),
         )
 
     @property
@@ -105,26 +121,38 @@ class _TimeAxis:
                 "The timestamps of a non-equidistant file are stored with the data. "
                 "Read the data to get them: read().time"
             )
-        return pd.date_range(
+        index = pd.date_range(
             start=self.start_time,
             periods=self.n_timesteps,
             freq=pd.Timedelta(seconds=self.step),
         )
+        # the same rounding as in to_seconds
+        return index.round("ms") if self.seconds_per_unit > 1 else index
 
-    def relative_time(self, step: int) -> float:
+    def stored_time(self, step: int) -> float:
         """Time of a timestep as it is stored with the data, equidistant axes only."""
         assert self.header_step is not None
-        return self.offset + step * self.header_step
+        return (self.offset + step * self.header_step) / self.seconds_per_unit
 
-    def to_datetime(self, relative_times: Any) -> pd.DatetimeIndex:
+    def to_seconds(self, stored_times: Any) -> Any:
+        """Seconds from origin, from the times stored with the data."""
+        seconds = stored_times * self.seconds_per_unit
+        # 10:20 has no exact value in days, and would become 10:19:59.999999
+        return np.round(seconds, 3) if self.seconds_per_unit > 1 else seconds
+
+    def to_datetime(self, stored_times: Any) -> pd.DatetimeIndex:
         """Timestamps from the times stored with the data."""
-        return pd.to_datetime(relative_times, unit="s", origin=self.origin)
+        # pd.to_datetime(origin=...) adds as floats, which is off by up to 100 ns
+        return pd.Timestamp(self.origin) + pd.to_timedelta(
+            self.to_seconds(stored_times), unit="s"
+        )
 
     def to_relative(self, time: pd.DatetimeIndex) -> NDArray[np.float64]:
         """Times to store with the data; an equidistant file ignores them."""
         if self.is_equidistant:
             return np.zeros(len(time))
-        return np.asarray((time - self.origin).total_seconds(), dtype=np.float64)
+        seconds = np.asarray((time - self.origin).total_seconds(), dtype=np.float64)
+        return seconds / self.seconds_per_unit
 
     def select(
         self, time: int | Sequence[int] | str | datetime | slice | None

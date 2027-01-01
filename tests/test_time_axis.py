@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
-from mikecore.DfsFile import TimeAxisType
+from mikecore.DfsFile import DfsEqCalendarAxis, TimeAxisType
 from mikecore.DfsFileFactory import DfsFileFactory
+from mikecore.eum import eumUnit
 
 import mikeio
 from mikeio.dfs import _TimeAxis
-from mikeio.eum import TimeStepUnit
 
 EQUIDISTANT = _TimeAxis(
     axis_type=TimeAxisType.CalendarEquidistant,
@@ -40,6 +39,13 @@ SUBSECOND = pd.date_range("2017-10-27T12:34:00.250", periods=3, freq="500ms")
 SUBSECOND_UNEVEN = pd.DatetimeIndex(
     ["2000-01-01T00:00:00.250", "2000-01-01T00:00:01", "2000-01-01T00:00:03.500"]
 )
+
+UNITS = {
+    eumUnit.eumUmillisec: 0.001,
+    eumUnit.eumUminute: 60.0,
+    eumUnit.eumUhour: 3600.0,
+    eumUnit.eumUday: 86400.0,
+}
 
 FORMATS = ["dfs0", "dfs1", "dfs2", "dfs3", "dfsu", "dfsu3d"]
 HEADER_TIME_ONLY = ["dfs1", "dfs2", "dfs3", "dfsu", "dfsu3d"]
@@ -87,6 +93,13 @@ def write(tmp_path: Path, fmt: str, time: pd.DatetimeIndex) -> Path:
     return fp
 
 
+def set_time_unit(fp: Path, unit: eumUnit) -> None:
+    """Change the unit in the header only, so 2 seconds become e.g. 2 hours."""
+    dfs = DfsFileFactory.DfsGenericOpenEdit(str(fp))
+    dfs.FileInfo.TimeAxis.TimeUnit = unit
+    dfs.Close()
+
+
 def open_file(fp: Path) -> Any:
     return mikeio.open(fp)
 
@@ -98,21 +111,30 @@ def times(index: pd.DatetimeIndex) -> list[pd.Timestamp]:
 # The axis on its own
 
 
-@pytest.mark.parametrize("unit", list(TimeStepUnit))
-def test_only_seconds_are_supported(unit: TimeStepUnit) -> None:
-    axis = SimpleNamespace(
-        TimeUnit=unit,
-        TimeAxisType=TimeAxisType.CalendarEquidistant,
-        NumberOfTimeSteps=2,
-        StartDateTime=datetime(2000, 1, 1),
-        StartTimeOffset=0.0,
-        TimeStep=1.0,
+@pytest.mark.parametrize("unit,seconds", UNITS.items())
+def test_header_is_converted_to_seconds(unit: eumUnit, seconds: float) -> None:
+    header = DfsEqCalendarAxis(unit, datetime(2000, 1, 1), 3.0, 2.0, 4, 0)
+    axis = _TimeAxis.from_mikecore(header)
+
+    assert axis.step == pytest.approx(2 * seconds)
+    assert axis.start_time == datetime(2000, 1, 1) + timedelta(seconds=3 * seconds)
+    assert axis.stored_time(2) == pytest.approx(7.0)
+    assert times(axis.to_datetime(np.array([3.0, 5.0, 7.0, 9.0]))) == times(
+        axis.index()
     )
-    if unit == TimeStepUnit.SECOND:
-        assert _TimeAxis.from_mikecore(axis).step == 1.0
-    else:
-        with pytest.raises(ValueError, match="in seconds"):
-            _TimeAxis.from_mikecore(axis)
+
+
+@pytest.mark.parametrize("unit", [eumUnit.eumUmonth, eumUnit.eumUyear])
+def test_units_without_fixed_length_are_refused(unit: eumUnit) -> None:
+    header = DfsEqCalendarAxis(unit, datetime(2000, 1, 1), 0.0, 1.0, 4, 0)
+    with pytest.raises(ValueError, match="mikecore"):
+        _TimeAxis.from_mikecore(header)
+
+
+def test_times_in_days_are_not_off_by_a_rounding_error() -> None:
+    expected = pd.date_range("2000-01-01", periods=5000, freq="20min")
+    axis = replace(NON_EQUIDISTANT, n_timesteps=5000, seconds_per_unit=86400.0)
+    assert times(axis.to_datetime(axis.to_relative(expected))) == times(expected)
 
 
 def test_index_keeps_fractional_steps_and_offset() -> None:
@@ -168,12 +190,79 @@ def test_select_by_timestamp_in_equidistant_axis() -> None:
 # Through the file formats
 
 
-def test_file_not_in_seconds_is_refused() -> None:
-    fp = "tests/testdata/neq_daily_time_unit.dfs0"
-    with pytest.raises(ValueError, match="'day'.*seconds"):
-        mikeio.open(fp)
-    with pytest.raises(ValueError, match="'day'.*seconds"):
-        mikeio.read(fp)
+def test_read_dfs0_in_days() -> None:
+    dfs: Any = mikeio.open("tests/testdata/neq_daily_time_unit.dfs0")
+    time = dfs.read().time
+
+    assert times(time[:3] - time[0]) == [
+        pd.Timedelta(0),
+        pd.Timedelta("857 days 00:45:00"),
+        pd.Timedelta("924 days 00:11:00"),
+    ]
+    assert times(dfs.time) == times(time)
+    assert dfs.end_time == time[-1]
+
+
+def test_read_dfs2_in_hours() -> None:
+    dfs: Any = mikeio.open("tests/testdata/random.dfs2")
+    time = dfs.read().time
+
+    assert dfs.timestep == 12 * 3600
+    assert time[1] - time[0] == pd.Timedelta("12h")
+    assert times(dfs.time) == times(time)
+
+
+@pytest.mark.parametrize("unit,seconds", UNITS.items())
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_equidistant_file_in_other_unit(
+    tmp_path: Path, fmt: str, unit: eumUnit, seconds: float
+) -> None:
+    fp = write(tmp_path, fmt, pd.date_range("2000-01-01", periods=4, freq="2s"))
+    set_time_unit(fp, unit)
+    expected = pd.date_range(
+        "2000-01-01", periods=4, freq=pd.Timedelta(seconds=2 * seconds)
+    )
+
+    dfs = open_file(fp)
+    assert dfs.timestep == pytest.approx(2 * seconds)
+    assert times(dfs.time) == times(expected)
+    assert times(dfs.read().time) == times(expected)
+    assert dfs.end_time == expected[-1]
+    assert times(dfs.read(time=slice(expected[1], expected[2])).time) == times(
+        expected[1:3]
+    )
+
+
+@pytest.mark.parametrize("unit,seconds", UNITS.items())
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_non_equidistant_file_in_other_unit(
+    tmp_path: Path, fmt: str, unit: eumUnit, seconds: float
+) -> None:
+    start = pd.Timestamp("2000-01-01")
+    fp = write(tmp_path, fmt, start + pd.to_timedelta([0, 1, 4], unit="s"))
+    set_time_unit(fp, unit)
+    expected = start + pd.to_timedelta(np.array([0, 1, 4]) * seconds, unit="s")
+
+    dfs = open_file(fp)
+    assert times(dfs.read().time) == times(expected)
+    assert dfs.end_time == expected[-1]
+
+
+@pytest.mark.parametrize("fmt", ["dfs2", "dfs3", "dfsu", "dfsu3d"])
+def test_append_keeps_the_unit_of_the_file(tmp_path: Path, fmt: str) -> None:
+    start = pd.Timestamp("2000-01-01")
+    fp = write(tmp_path, fmt, start + pd.to_timedelta([0, 1, 4], unit="s"))
+    set_time_unit(fp, eumUnit.eumUday)
+
+    dfs = open_file(fp)
+    dfs.append(make_dataset(fmt, start + pd.to_timedelta([6, 7, 19], unit="D")))
+
+    expected = start + pd.to_timedelta([0, 1, 4, 6, 7, 19], unit="D")
+    assert times(dfs.read().time) == times(expected)
+    raw = DfsFileFactory.DfsGenericOpen(str(fp))
+    assert raw.FileInfo.TimeAxis.TimeUnit == eumUnit.eumUday
+    assert raw.ReadItemTimeStep(1, 5).Time == 19.0
+    raw.Close()
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
@@ -281,6 +370,23 @@ def test_extract_track_from_file_with_subsecond_start(tmp_path: Path) -> None:
     ).to_dfs(fp)
     x, y = ds.geometry.element_coordinates[100, :2]
     track = pd.DataFrame({"x": x, "y": y}, index=time[:-1] + pd.Timedelta("750ms"))
+
+    result = open_file(fp).extract_track(track, method="nearest")
+
+    expected = 0.25 * values[:-1, 100] + 0.75 * values[1:, 100]
+    np.testing.assert_allclose(result[2].to_numpy(), expected, rtol=1e-4)
+
+
+def test_extract_track_from_file_in_hours(tmp_path: Path) -> None:
+    ds = mikeio.read("tests/testdata/HD2D.dfsu", items=2)
+    values = ds[0].to_numpy()
+    ds.time = pd.date_range("2000-01-01", periods=ds.n_timesteps, freq="s")
+    fp = tmp_path / "a.dfsu"
+    ds.to_dfs(fp)
+    set_time_unit(fp, eumUnit.eumUhour)
+    time = pd.date_range("2000-01-01", periods=ds.n_timesteps, freq="h")
+    x, y = ds.geometry.element_coordinates[100, :2]
+    track = pd.DataFrame({"x": x, "y": y}, index=time[:-1] + pd.Timedelta("45min"))
 
     result = open_file(fp).extract_track(track, method="nearest")
 

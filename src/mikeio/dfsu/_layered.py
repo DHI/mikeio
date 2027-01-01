@@ -389,7 +389,7 @@ class DfsuLayered:
         deletevalue = self.deletevalue
 
         data_list = []
-        t_seconds = np.zeros(len(time_steps))
+        stored_times = np.zeros(len(time_steps))
         n_steps = len(time_steps)
         item0_is_node_based = False
         for item in range(n_items):
@@ -404,7 +404,7 @@ class DfsuLayered:
             data = data[0]
 
         def store(i: int, item: int, d: np.ndarray, t: float) -> None:
-            t_seconds[i] = t
+            stored_times[i] = t
 
             if elements is not None:
                 if item == 0 and item0_is_node_based:
@@ -433,7 +433,7 @@ class DfsuLayered:
             fill_bad_data_value=fill_bad_data_value,
         )
 
-        time = self._time_axis.to_datetime(t_seconds)
+        time = self._time_axis.to_datetime(stored_times)
 
         if elements is not None and len(elements) == 1:
             # squeeze point data

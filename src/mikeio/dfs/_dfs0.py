@@ -168,12 +168,12 @@ class Dfs0:
         ncol = matrix.shape[1]
         data = [matrix[:, i] for i in range(ncol)]
 
-        t_seconds = raw_data[:, 0]
+        stored_times = raw_data[:, 0]
         if self._time_axis.is_calendar:
-            ftime = self._time_axis.to_datetime(t_seconds).round(freq="ms")
+            ftime = self._time_axis.to_datetime(stored_times).round(freq="ms")
         else:
             # relative time use timedelta
-            ftime = pd.to_timedelta(t_seconds, unit="s")
+            ftime = pd.to_timedelta(self._time_axis.to_seconds(stored_times), unit="s")
 
         # TODO common for all dfs files , extract
         # select items
@@ -267,9 +267,9 @@ class Dfs0:
         axis = self._time_axis
         if not axis.is_calendar:
             return None
-        if axis.is_equidistant:
-            return axis.origin + timedelta(
-                seconds=axis.relative_time(axis.n_timesteps - 1)
+        if axis.header_step is not None:
+            return axis.start_time + timedelta(
+                seconds=(axis.n_timesteps - 1) * axis.header_step
             )
         assert axis.span is not None
         return axis.start_time + timedelta(seconds=axis.span)

@@ -157,7 +157,7 @@ class Dfs1(_Dfs123):
             np.ndarray(shape=shape, dtype=dtype) for _ in range(n_items)
         ]
 
-        t_seconds = np.zeros(len(time_steps))
+        stored_times = np.zeros(len(time_steps))
 
         with _opened(DfsFileFactory.Dfs1FileOpen(self._filename)) as dfs:
             for i, it in enumerate(tqdm(time_steps, disable=not _show_progress())):
@@ -174,9 +174,9 @@ class Dfs1(_Dfs123):
                     else:
                         data_list[item][i] = d
 
-                t_seconds[i] = itemdata.Time
+                stored_times[i] = itemdata.Time
 
-        time = self._time_axis.to_datetime(t_seconds)
+        time = self._time_axis.to_datetime(stored_times)
 
         items = _select_items(self.items, item_numbers)
 
