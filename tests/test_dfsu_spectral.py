@@ -213,15 +213,10 @@ def test_read_area_spectrum_elements(dfsu_area: DfsuSpectral) -> None:
     assert ds2.shape[1] == len(elems)
     assert np.all(ds1[0].to_numpy()[:, elems, ...] == ds2[0].to_numpy())
     assert ds2.geometry.element_coordinates[0, 0] == pytest.approx(2.651450863095597)
-    assert ds2["Energy density"].isel(time=-1).isel(frequency=0).isel(
-        direction=0
-    ).to_numpy()[0] == pytest.approx(1.770e-12)
 
     ds3 = dfs.read(elements=[4, 3])
     assert ds3.geometry.element_coordinates[1, 0] == pytest.approx(2.651450863095597)
-    assert ds3["Energy density"].isel(time=-1).isel(frequency=0).isel(
-        direction=0
-    ).to_numpy()[1] == pytest.approx(1.770e-12)
+    np.testing.assert_array_equal(ds3[0].to_numpy(), ds1[0].to_numpy()[:, [4, 3], ...])
 
 
 def test_read_area_spectrum_xy(dfsu_area: DfsuSpectral) -> None:
@@ -579,3 +574,39 @@ def test_isel_range_on_point_spectrum_subsets_the_axis(dfsu_pt: DfsuSpectral) ->
     np.testing.assert_array_equal(
         sub.geometry.frequencies, da.geometry.frequencies[2:6]
     )
+
+
+def test_swell_band_of_an_area_spectrum_covers_every_element(
+    dfsu_area: DfsuSpectral,
+) -> None:
+    """A coastal engineer separates swell from wind sea at 0.1 Hz and maps the swell over the whole area."""
+    da = dfsu_area.read()[0]
+    frequencies = da.geometry.frequencies
+    swell = np.flatnonzero(frequencies < 0.1)
+
+    da_swell = da.isel(frequency=swell)
+
+    assert da_swell.dims == ("time", "element", "direction", "frequency")
+    assert da_swell.geometry.n_elements == da.geometry.n_elements
+    np.testing.assert_array_equal(da_swell.geometry.frequencies, frequencies[swell])
+    np.testing.assert_array_equal(da_swell.to_numpy(), da.to_numpy()[..., swell])
+    da_swell.plot()
+    plt.close("all")
+
+
+def test_direction_sector_of_a_boundary_line_keeps_every_node(
+    dfsu_line: DfsuSpectral,
+) -> None:
+    """A modeller checks the waves entering along a boundary line from the western sector."""
+    da = dfsu_line.read()[0]
+    directions = da.geometry.directions
+    west = np.flatnonzero((directions >= 225) & (directions <= 315))
+
+    da_west = da.isel(direction=west)
+
+    assert da_west.dims == ("time", "node", "direction", "frequency")
+    assert da_west.geometry.n_nodes == da.geometry.n_nodes
+    np.testing.assert_array_equal(da_west.geometry.directions, directions[west])
+    np.testing.assert_array_equal(da_west.to_numpy(), da.to_numpy()[:, :, west, :])
+    da_west.plot()
+    plt.close("all")
